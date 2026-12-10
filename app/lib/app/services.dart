@@ -1,0 +1,80 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../data/database.dart';
+import '../data/repository.dart';
+import '../engine/feed_filler.dart';
+import '../engine/gemini_provider.dart';
+import '../engine/prompts.dart';
+import '../engine/provider.dart';
+import '../engine/quota.dart';
+import 'key_store.dart';
+import 'models_config.dart';
+
+/// Everything the app and the background job need, opened once.
+class AppServices {
+  AppServices({
+    required this.repo,
+    required this.prompts,
+    required this.models,
+    required this.keys,
+    this.providerOverride,
+    Directory? booksDir,
+    DateTime Function()? now,
+  })  : booksDir = booksDir ?? Directory.systemTemp,
+        now = now ?? DateTime.now;
+
+  final Repository repo;
+  final Prompts prompts;
+  final ModelsConfig models;
+  final KeyStore keys;
+
+  /// Tests inject a provider here; the app builds one from settings and the stored key.
+  final AiProvider? providerOverride;
+
+  /// Where imported book files are kept.
+  final Directory booksDir;
+  final DateTime Function() now;
+
+  static Future<AppServices> open() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final books = Directory(p.join(docs.path, 'books'))..createSync(recursive: true);
+    return AppServices(
+      repo: Repository(await openIntbookDb(p.join(docs.path, 'intbook.db'))),
+      prompts: await Prompts.load(rootBundle),
+      models: await ModelsConfig.load(rootBundle),
+      keys: SecureKeyStore(),
+      booksDir: books,
+    );
+  }
+
+  /// Which AI writes: 'gemini' (default), later 'claude' (M10) and 'claude_code' (M9).
+  Future<String> providerName() async => await repo.setting('provider') ?? 'gemini';
+
+  QuotaPlanner geminiQuota() => QuotaPlanner(repo, provider: 'gemini', dailyRequests: models.geminiDaily, now: now);
+
+  /// The in-app provider, or null when none is set up (no key yet, or Claude Code mode).
+  Future<AiProvider?> provider() async {
+    if (providerOverride != null) return providerOverride;
+    switch (await providerName()) {
+      case 'gemini':
+        final key = await keys.read('gemini');
+        if (key == null || key.isEmpty) return null;
+        return GeminiProvider(
+          apiKey: key,
+          models: {ModelTier.cheap: models.geminiCheap, ModelTier.writer: models.geminiWriter},
+          quota: geminiQuota(),
+        );
+      default:
+        return null;
+    }
+  }
+
+  Future<FeedFiller?> filler() async {
+    final pr = await provider();
+    return pr == null ? null : FeedFiller(provider: pr, prompts: prompts, repo: repo);
+  }
+}
