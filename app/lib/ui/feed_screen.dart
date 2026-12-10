@@ -1,0 +1,78 @@
+import 'package:flutter/material.dart';
+
+import '../app/app_state.dart';
+import 'app_scope.dart';
+import 'logo.dart';
+import 'post_card.dart';
+
+String hhmm(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+}
+
+class FeedScreen extends StatelessWidget {
+  const FeedScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: const Row(children: [IntBookLogo(size: 30), SizedBox(width: 10), Text('IntBook', style: TextStyle(fontWeight: FontWeight.w800))]),
+        bottom: state.filling
+            ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2))
+            : null,
+      ),
+      body: RefreshIndicator(
+        onRefresh: state.fill,
+        child: state.feed.isEmpty
+            ? ListView(children: [_Empty(state)])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                itemCount: state.feed.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, i) {
+                  final item = state.feed[i];
+                  return SeenTracker(
+                    key: ValueKey(item.post.id),
+                    id: item.post.id,
+                    onSeen: () => state.markSeen(item.post.id),
+                    child: PostCard(item),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.state);
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (icon, title, text) = switch (state.block) {
+      FeedBlock.noProvider => (Icons.key_outlined, 'No AI set up yet', 'Set up an AI key in Library › Settings, then pull down to start.'),
+      FeedBlock.noBooks => (Icons.menu_book_outlined, 'Nothing to read yet', 'Add a book in Library. Posts start once its map is built.'),
+      FeedBlock.mapping => () {
+          final b = state.books.firstWhere((b) => !b.paused && b.status != 'ready');
+          return (Icons.hub_outlined, 'Reading your book', 'Building the map of ${b.title} (${b.mappedChapters} / ${b.chapters} chapters). Posts start when it is done.');
+        }(),
+      FeedBlock.waiting => (Icons.hourglass_bottom, 'Back soon', "Today's free quota is used up. More posts after ${hhmm(state.lastFill!.waitingUntil!)}."),
+      FeedBlock.none => (Icons.edit_note, 'Writing your posts', 'Pull down to fetch the next posts.'),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 120, 32, 32),
+      child: Column(children: [
+        Icon(icon, size: 48, color: theme.colorScheme.primary),
+        const SizedBox(height: 16),
+        Text(title, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(text, style: theme.textTheme.bodyLarge!.copyWith(color: theme.colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
+      ]),
+    );
+  }
+}
