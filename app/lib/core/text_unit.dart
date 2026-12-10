@@ -32,13 +32,13 @@ class TextUnit {
       );
 
   @override
-  bool operator ==(Object o) =>
-      o is TextUnit &&
-      o.bookId == bookId &&
-      o.index == index &&
-      o.chapter == chapter &&
-      o.label == label &&
-      o.text == text;
+  bool operator ==(Object other) =>
+      other is TextUnit &&
+      other.bookId == bookId &&
+      other.index == index &&
+      other.chapter == chapter &&
+      other.label == label &&
+      other.text == text;
 
   @override
   int get hashCode => Object.hash(bookId, index, chapter, label, text);
@@ -63,8 +63,8 @@ class Chapter {
       );
 
   @override
-  bool operator ==(Object o) =>
-      o is Chapter && o.index == index && o.title == title && o.firstUnit == firstUnit && o.lastUnit == lastUnit;
+  bool operator ==(Object other) =>
+      other is Chapter && other.index == index && other.title == title && other.firstUnit == firstUnit && other.lastUnit == lastUnit;
 
   @override
   int get hashCode => Object.hash(index, title, firstUnit, lastUnit);
@@ -87,7 +87,7 @@ class Citation {
       Citation(bookId: j['bookId'] as String, unit: j['unit'] as int, quote: j['quote'] as String);
 
   @override
-  bool operator ==(Object o) => o is Citation && o.bookId == bookId && o.unit == unit && o.quote == quote;
+  bool operator ==(Object other) => other is Citation && other.bookId == bookId && other.unit == unit && other.quote == quote;
 
   @override
   int get hashCode => Object.hash(bookId, unit, quote);

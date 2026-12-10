@@ -51,13 +51,13 @@ class ExtractedBook {
       );
 
   @override
-  bool operator ==(Object o) =>
-      o is ExtractedBook &&
-      o.bookId == bookId &&
-      o.title == title &&
-      o.format == format &&
-      _listEq(o.units, units) &&
-      _listEq(o.chapters, chapters);
+  bool operator ==(Object other) =>
+      other is ExtractedBook &&
+      other.bookId == bookId &&
+      other.title == title &&
+      other.format == format &&
+      _listEq(other.units, units) &&
+      _listEq(other.chapters, chapters);
 
   @override
   int get hashCode => Object.hash(bookId, title, format, Object.hashAll(units), Object.hashAll(chapters));

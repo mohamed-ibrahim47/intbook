@@ -24,15 +24,15 @@ class Concept {
   int get firstUnit => units.isEmpty ? 1 << 30 : units.first;
 
   @override
-  bool operator ==(Object o) =>
-      o is Concept &&
-      o.id == id &&
-      o.bookId == bookId &&
-      o.key == key &&
-      o.name == name &&
-      o.summary == summary &&
-      o.units.length == units.length &&
-      Iterable<int>.generate(units.length).every((i) => o.units[i] == units[i]);
+  bool operator ==(Object other) =>
+      other is Concept &&
+      other.id == id &&
+      other.bookId == bookId &&
+      other.key == key &&
+      other.name == name &&
+      other.summary == summary &&
+      other.units.length == units.length &&
+      Iterable<int>.generate(units.length).every((i) => other.units[i] == units[i]);
 
   @override
   int get hashCode => Object.hash(id, bookId, key, name, summary, Object.hashAll(units));
