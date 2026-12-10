@@ -17,6 +17,12 @@ String normalizeForMatch(String s) {
   return t.replaceAll(_whitespace, ' ').toLowerCase().trim();
 }
 
+final _hyphensAndSpace = RegExp(r'[-\s]');
+
+/// A looser form for the quote check's second pass: [normalizeForMatch] without any hyphens or
+/// whitespace, so "single‐\nleader" matches "single-leader" and "log.seg\nment.ms" matches "log.segment.ms".
+String compactForMatch(String s) => normalizeForMatch(s).replaceAll('‐', '-').replaceAll(_hyphensAndSpace, '');
+
 final _nonAlnum = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
 /// Stable key for a concept name, so "Replicas" in chapter 3 and "Replica" in chapter 5 merge.

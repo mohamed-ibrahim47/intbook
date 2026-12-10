@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -16,6 +17,8 @@ class GeminiProvider implements AiProvider {
     required this.quota,
     http.Client? client,
     Duration Function(int attempt)? backoff,
+    this.requestTimeout = const Duration(seconds: 90),
+    this.maxRetryDelay = const Duration(seconds: 60),
   })  : _key = apiKey,
         _client = client ?? http.Client(),
         _backoff = backoff ?? ((a) => Duration(seconds: a == 1 ? 2 : 8));
@@ -25,6 +28,8 @@ class GeminiProvider implements AiProvider {
   final QuotaPlanner quota;
   final http.Client _client;
   final Duration Function(int attempt) _backoff;
+  final Duration requestTimeout;
+  final Duration maxRetryDelay;
   static const _maxRetries = 2;
 
   @override
@@ -69,9 +74,11 @@ class GeminiProvider implements AiProvider {
     for (var attempt = 0;; attempt++) {
       final http.Response res;
       try {
-        res = await _client.post(url, headers: _headers, body: body);
+        res = await _client.post(url, headers: _headers, body: body).timeout(requestTimeout);
+      } on TimeoutException {
+        throw ProviderError('Gemini did not answer within ${requestTimeout.inSeconds}s', transient: true);
       } on Object catch (e) {
-        throw ProviderError(_scrub('network error: $e'));
+        throw ProviderError(_scrub('network error: $e'), transient: true);
       }
       if (res.statusCode == 200) return _parse(res.body, model);
       if (res.statusCode == 429) {
@@ -81,13 +88,19 @@ class GeminiProvider implements AiProvider {
           throw QuotaExhausted(model, quota.nextReset());
         }
         if (attempt < _maxRetries) {
-          await Future<void>.delayed(info.retryDelay ?? _backoff(attempt + 1));
+          await Future<void>.delayed(_capped(info.retryDelay ?? _backoff(attempt + 1)));
           continue;
         }
+      } else if (res.statusCode >= 500 && attempt < _maxRetries) {
+        await Future<void>.delayed(_capped(_backoff(attempt + 1)));
+        continue;
       }
-      throw ProviderError(_scrub(_errorMessage(res)), status: res.statusCode);
+      final transient = res.statusCode == 429 || res.statusCode >= 500;
+      throw ProviderError(_scrub(_errorMessage(res)), status: res.statusCode, transient: transient);
     }
   }
+
+  Duration _capped(Duration d) => d > maxRetryDelay ? maxRetryDelay : d;
 
   Future<AiResponse> _parse(String body, String model) async {
     final Map<String, Object?> j;
@@ -130,9 +143,9 @@ class GeminiProvider implements AiProvider {
   Future<bool> validateKey() async {
     final http.Response res;
     try {
-      res = await _client.get(Uri.parse('$geminiBase/models?pageSize=1'), headers: _headers);
+      res = await _client.get(Uri.parse('$geminiBase/models?pageSize=1'), headers: _headers).timeout(requestTimeout);
     } on Object catch (e) {
-      throw ProviderError(_scrub('network error: $e'));
+      throw ProviderError(_scrub('network error: $e'), transient: true);
     }
     if (res.statusCode == 200) return true;
     if (res.statusCode == 400 || res.statusCode == 401 || res.statusCode == 403) return false;

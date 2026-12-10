@@ -48,9 +48,13 @@ class QuotaExhausted implements Exception {
 }
 
 class ProviderError implements Exception {
-  ProviderError(this.message, {this.status});
+  ProviderError(this.message, {this.status, this.transient = false});
   final int? status;
   final String message;
+
+  /// Network trouble, timeouts, overload: worth trying again later. False means the answer itself
+  /// was refused or unusable, which the map pass counts towards skipping a chapter.
+  final bool transient;
   @override
   String toString() => 'ProviderError(${status ?? '-'}): $message';
 }

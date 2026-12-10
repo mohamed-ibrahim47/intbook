@@ -42,7 +42,7 @@ Future<ExtractedBook> extractPdf(PdfSource src, {required String bookId, require
       index: i,
       chapter: chapterOf[i],
       label: label == null ? 'p. ${i + 1}' : (_bareNumber.hasMatch(label) ? 'p. $label' : label),
-      text: await src.pageText(i),
+      text: stripRunningLines(await src.pageText(i)),
     ));
   }
   final title = (await src.title())?.trim();
@@ -140,6 +140,19 @@ List<Chapter> chaptersFromOutline(List<OutlineEntry> outline, int unitCount) {
 
 final _footer = RegExp(r'^.{2,80}?\s+\|\s+(\d{1,4}|[ivxlcdm]{1,7})$', caseSensitive: false);
 final _header = RegExp(r'^(\d{1,4}|[ivxlcdm]{1,7})\s+\|\s+.{2,80}$', caseSensitive: false);
+
+/// Removes the running footer/header line (first or last non-empty line) that carries the printed
+/// page number, so a quote running across a page break is not split by it. The label keeps the number.
+String stripRunningLines(String text) {
+  final lines = text.split(RegExp(r'\r?\n'));
+  bool running(String l) => _footer.hasMatch(l.trim()) || _header.hasMatch(l.trim());
+  final first = lines.indexWhere((l) => l.trim().isNotEmpty);
+  if (first == -1) return text;
+  final last = lines.lastIndexWhere((l) => l.trim().isNotEmpty);
+  final drop = <int>{if (running(lines[last])) last, if (running(lines[first])) first};
+  if (drop.isEmpty) return text;
+  return [for (var i = 0; i < lines.length; i++) if (!drop.contains(i)) lines[i]].join('\n').trim();
+}
 
 /// Reads the printed page number from an O'Reilly-style running footer or header
 /// ("Replication | 97", "28 | Chapter 2: …", "xii | Preface") on the first or last line.

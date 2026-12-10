@@ -20,7 +20,8 @@ Future<Database> openIntbookDb(String path) => openDatabase(
         b.execute('''CREATE TABLE chapters(
           book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
           title TEXT NOT NULL, first_unit INTEGER NOT NULL, last_unit INTEGER NOT NULL,
-          mapped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(book_id, idx))''');
+          mapped INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0,
+          failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(book_id, idx))''');
         b.execute('''CREATE TABLE concepts(
           id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
           key TEXT NOT NULL, name TEXT NOT NULL, summary TEXT NOT NULL, UNIQUE(book_id, key))''');

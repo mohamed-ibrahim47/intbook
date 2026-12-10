@@ -11,6 +11,15 @@ const mapTask = 'map_chapter';
 /// Largest user message for one map request, in characters (about 15k tokens).
 const maxPartChars = 60000;
 
+/// A chapter whose answer is refused or invalid on this many runs is skipped, so one bad chapter
+/// can't hold the whole book in "mapping" (posts wait for the map). Transient errors never count.
+const maxChapterFailures = 3;
+
+/// Chapters that teach nothing and would only add noise (an index lists every term): never sent.
+final _notContent = RegExp(
+    r'^(front matter|index|about the authors?|colophon|(table of )?contents|copyright|acknowledge?ments|dedication)$',
+    caseSensitive: false);
+
 class MapProgress {
   const MapProgress({required this.bookId, required this.mappedChapters, required this.totalChapters, this.waitingUntil});
 
@@ -42,6 +51,10 @@ class MapBuilder {
     }
     await repo.setBookStatus(bookId, 'mapping');
     final ch = (await repo.chapters(bookId)).firstWhere((c) => c.index == chapter);
+    if (_notContent.hasMatch(ch.title.trim())) {
+      await repo.skipChapter(bookId, chapter);
+      return _finish(bookId);
+    }
     final units = await repo.units(bookId, from: ch.firstUnit, to: ch.lastUnit);
 
     final merged = <String, _Merged>{};
@@ -55,9 +68,18 @@ class MapBuilder {
       }
     } on QuotaExhausted catch (e) {
       return _progress(bookId, waitingUntil: e.resetsAt);
+    } on ProviderError catch (e) {
+      if (e.transient) rethrow;
+      if (await repo.recordChapterFailure(bookId, chapter) < maxChapterFailures) rethrow;
+      await repo.skipChapter(bookId, chapter);
+      return _finish(bookId);
     }
 
     await repo.saveChapterConcepts(bookId, chapter, [for (final m in merged.values) m.toRaw()]);
+    return _finish(bookId);
+  }
+
+  Future<MapProgress> _finish(String bookId) async {
     if (await repo.firstUnmappedChapter(bookId) == null) await repo.setBookStatus(bookId, 'ready');
     return _progress(bookId);
   }

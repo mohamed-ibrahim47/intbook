@@ -12,8 +12,11 @@ QuoteVerdict checkQuote(Citation c, TextUnit? unit, {TextUnit? next}) {
   if (unit == null) return QuoteVerdict.unknownUnit;
   final quote = normalizeForMatch(c.quote);
   if (quote.length < minQuoteLength) return QuoteVerdict.tooShort;
-  final haystack = normalizeForMatch(next == null ? unit.text : '${unit.text} ${next.text}');
-  return haystack.contains(quote) ? QuoteVerdict.found : QuoteVerdict.notFound;
+  // Joined with a line break so a word hyphenated across the page break is rejoined.
+  final raw = next == null ? unit.text : '${unit.text}\n${next.text}';
+  if (normalizeForMatch(raw).contains(quote)) return QuoteVerdict.found;
+  // Second pass ignores hyphens and spaces: compounds and code names broken at a line end.
+  return compactForMatch(raw).contains(compactForMatch(c.quote)) ? QuoteVerdict.found : QuoteVerdict.notFound;
 }
 
 /// True when every citation is found. A post with no citations fails: it must cite its book.

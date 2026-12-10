@@ -92,6 +92,25 @@ class Repository {
     return rows.single['i'] as int?;
   }
 
+  /// Marks a chapter done with no concepts (not teaching content, or its answer keeps failing).
+  Future<void> skipChapter(String bookId, int chapter) => db.update('chapters', {'mapped': 1, 'skipped': 1},
+      where: 'book_id = ? AND idx = ?', whereArgs: [bookId, chapter]);
+
+  Future<List<int>> skippedChapters(String bookId) async {
+    final rows = await db.query('chapters',
+        columns: ['idx'], where: 'book_id = ? AND skipped = 1', whereArgs: [bookId], orderBy: 'idx');
+    return [for (final r in rows) r['idx'] as int];
+  }
+
+  /// Adds one failed map run to the chapter and returns the new total.
+  Future<int> recordChapterFailure(String bookId, int chapter) async {
+    await db.rawUpdate(
+        'UPDATE chapters SET failures = failures + 1 WHERE book_id = ? AND idx = ?', [bookId, chapter]);
+    final rows = await db.query('chapters',
+        columns: ['failures'], where: 'book_id = ? AND idx = ?', whereArgs: [bookId, chapter]);
+    return rows.single['failures'] as int;
+  }
+
   Future<int> mappedChapterCount(String bookId) async {
     final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM chapters WHERE book_id = ? AND mapped = 1', [bookId]);
     return rows.single['n'] as int;
