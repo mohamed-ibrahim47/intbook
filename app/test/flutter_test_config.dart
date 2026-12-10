@@ -21,5 +21,11 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
 
   await load('Roboto', ['roboto-regular.ttf', 'roboto-medium.ttf', 'roboto-bold.ttf', 'roboto-italic.ttf']);
   await load('MaterialIcons', ['materialicons-regular.otf']);
+  // Code blocks ask for 'monospace' (Android resolves it); tests borrow Windows' Consolas when present.
+  final mono = FontLoader('monospace');
+  for (final f in [r'C:\Windows\Fonts\consola.ttf', r'C:\Windows\Fonts\consolab.ttf']) {
+    if (File(f).existsSync()) mono.addFont(Future.value(ByteData.sublistView(File(f).readAsBytesSync())));
+  }
+  await mono.load();
   await testMain();
 }
