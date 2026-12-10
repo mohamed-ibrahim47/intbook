@@ -16,7 +16,7 @@ class QuotaPlanner {
     required this.dailyRequests,
     this.mapShare = 0.6,
     DateTime Function() now = DateTime.now,
-  }) : _now = now;
+  }) : _now = now; // ignore: prefer_initializing_formals (public name `now`, private field)
 
   final Repository repo;
   final String provider;
