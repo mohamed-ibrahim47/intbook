@@ -1,0 +1,40 @@
+import 'package:sqflite/sqflite.dart';
+
+const intbookDbVersion = 1;
+
+/// Opens (and on first run creates) the app database. Tests pass `inMemoryDatabasePath`
+/// after setting `databaseFactory = databaseFactoryFfi`.
+Future<Database> openIntbookDb(String path) => openDatabase(
+      path,
+      version: intbookDbVersion,
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, _) async {
+        final b = db.batch();
+        b.execute('''CREATE TABLE books(
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, format TEXT NOT NULL, file_path TEXT NOT NULL,
+          added_at TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('importing','mapping','ready','paused')))''');
+        b.execute('''CREATE TABLE units(
+          book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
+          chapter INTEGER NOT NULL, label TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(book_id, idx))''');
+        b.execute('''CREATE TABLE chapters(
+          book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
+          title TEXT NOT NULL, first_unit INTEGER NOT NULL, last_unit INTEGER NOT NULL,
+          mapped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(book_id, idx))''');
+        b.execute('''CREATE TABLE concepts(
+          id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+          key TEXT NOT NULL, name TEXT NOT NULL, summary TEXT NOT NULL, UNIQUE(book_id, key))''');
+        b.execute('''CREATE TABLE concept_units(
+          concept_id TEXT NOT NULL REFERENCES concepts(id) ON DELETE CASCADE, unit INTEGER NOT NULL,
+          PRIMARY KEY(concept_id, unit))''');
+        b.execute('''CREATE TABLE concept_prereq_names(
+          concept_id TEXT NOT NULL REFERENCES concepts(id) ON DELETE CASCADE, prereq_key TEXT NOT NULL,
+          PRIMARY KEY(concept_id, prereq_key))''');
+        b.execute('''CREATE TABLE usage(
+          provider TEXT NOT NULL, model TEXT NOT NULL, window_start TEXT NOT NULL,
+          requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
+          output_tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, model, window_start))''');
+        b.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+        await b.commit(noResult: true);
+      },
+    );

@@ -1,0 +1,149 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../core/concept_map.dart';
+import '../core/normalize.dart';
+import '../core/text_unit.dart';
+import '../import/extracted_book.dart';
+
+/// A concept as the map pass returns it, before it is merged and stored.
+class RawConcept {
+  const RawConcept({required this.name, required this.summary, required this.prerequisites, required this.units});
+
+  final String name;
+  final String summary;
+  final List<String> prerequisites;
+  final List<int> units;
+}
+
+class Repository {
+  Repository(this.db);
+
+  final Database db;
+
+  Future<void> saveBook(ExtractedBook b, {required String filePath}) => db.transaction((tx) async {
+        await tx.insert('books', {
+          'id': b.bookId,
+          'title': b.title,
+          'format': b.format,
+          'file_path': filePath,
+          'added_at': DateTime.now().toUtc().toIso8601String(),
+          'status': 'importing',
+        });
+        final batch = tx.batch();
+        for (final c in b.chapters) {
+          batch.insert('chapters', {
+            'book_id': b.bookId,
+            'idx': c.index,
+            'title': c.title,
+            'first_unit': c.firstUnit,
+            'last_unit': c.lastUnit,
+          });
+        }
+        for (final u in b.units) {
+          batch.insert('units', {'book_id': b.bookId, 'idx': u.index, 'chapter': u.chapter, 'label': u.label, 'text': u.text});
+        }
+        await batch.commit(noResult: true);
+      });
+
+  Future<String> bookStatus(String bookId) async {
+    final rows = await db.query('books', columns: ['status'], where: 'id = ?', whereArgs: [bookId]);
+    if (rows.isEmpty) throw StateError('no book $bookId');
+    return rows.single['status'] as String;
+  }
+
+  Future<void> setBookStatus(String bookId, String status) =>
+      db.update('books', {'status': status}, where: 'id = ?', whereArgs: [bookId]);
+
+  Future<List<Chapter>> chapters(String bookId) async {
+    final rows = await db.query('chapters', where: 'book_id = ?', whereArgs: [bookId], orderBy: 'idx');
+    return [
+      for (final r in rows)
+        Chapter(
+          index: r['idx'] as int,
+          title: r['title'] as String,
+          firstUnit: r['first_unit'] as int,
+          lastUnit: r['last_unit'] as int,
+        )
+    ];
+  }
+
+  /// Units `from`..`to`, inclusive.
+  Future<List<TextUnit>> units(String bookId, {required int from, required int to}) async {
+    final rows = await db.query('units',
+        where: 'book_id = ? AND idx BETWEEN ? AND ?', whereArgs: [bookId, from, to], orderBy: 'idx');
+    return [for (final r in rows) _unit(bookId, r)];
+  }
+
+  Future<TextUnit?> unit(String bookId, int index) async {
+    final rows = await db.query('units', where: 'book_id = ? AND idx = ?', whereArgs: [bookId, index]);
+    return rows.isEmpty ? null : _unit(bookId, rows.single);
+  }
+
+  TextUnit _unit(String bookId, Map<String, Object?> r) => TextUnit(
+        bookId: bookId,
+        index: r['idx'] as int,
+        chapter: r['chapter'] as int,
+        label: r['label'] as String,
+        text: r['text'] as String,
+      );
+
+  Future<int?> firstUnmappedChapter(String bookId) async {
+    final rows = await db.rawQuery('SELECT MIN(idx) AS i FROM chapters WHERE book_id = ? AND mapped = 0', [bookId]);
+    return rows.single['i'] as int?;
+  }
+
+  /// Stores one chapter's concepts, merging by [conceptKey] with the book's existing concepts
+  /// (first name and summary win, units are unioned), and marks the chapter mapped. All or nothing.
+  Future<void> saveChapterConcepts(String bookId, int chapter, List<RawConcept> concepts) async {
+    for (final c in concepts) {
+      if (c.units.isEmpty) throw ArgumentError('concept "${c.name}" has no units');
+      if (conceptKey(c.name).isEmpty) throw ArgumentError('concept name "${c.name}" is empty');
+    }
+    await db.transaction((tx) async {
+      for (final c in concepts) {
+        final key = conceptKey(c.name);
+        final id = '$bookId:$key';
+        await tx.insert('concepts', {'id': id, 'book_id': bookId, 'key': key, 'name': c.name.trim(), 'summary': c.summary.trim()},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        for (final u in c.units) {
+          await tx.insert('concept_units', {'concept_id': id, 'unit': u}, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        for (final p in c.prerequisites) {
+          final pk = conceptKey(p);
+          if (pk.isEmpty || pk == key) continue;
+          await tx.insert('concept_prereq_names', {'concept_id': id, 'prereq_key': pk},
+              conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      }
+      await tx.update('chapters', {'mapped': 1}, where: 'book_id = ? AND idx = ?', whereArgs: [bookId, chapter]);
+    });
+  }
+
+  /// Every book's concepts; prerequisites resolve by key within the same book, unknown ones drop.
+  Future<ConceptMap> loadMap() async {
+    final units = <String, List<int>>{};
+    for (final r in await db.query('concept_units', orderBy: 'concept_id, unit')) {
+      (units[r['concept_id'] as String] ??= []).add(r['unit'] as int);
+    }
+    final concepts = <String, Concept>{
+      for (final r in await db.query('concepts'))
+        r['id'] as String: Concept(
+          id: r['id'] as String,
+          bookId: r['book_id'] as String,
+          key: r['key'] as String,
+          name: r['name'] as String,
+          summary: r['summary'] as String,
+          units: units[r['id']] ?? const [],
+        ),
+    };
+    final prereqs = <String, Set<String>>{};
+    for (final r in await db.query('concept_prereq_names')) {
+      final id = r['concept_id'] as String;
+      final c = concepts[id];
+      if (c == null) continue;
+      final target = '${c.bookId}:${r['prereq_key']}';
+      if (concepts.containsKey(target) && target != id) (prereqs[id] ??= {}).add(target);
+    }
+    return ConceptMap(concepts: concepts, prereqs: prereqs);
+  }
+}
