@@ -3,6 +3,7 @@ library;
 
 import '../import/extracted_book.dart';
 import 'concept_map.dart';
+import 'post.dart';
 
 const int feedPackSchemaVersion = 1;
 
@@ -79,4 +80,18 @@ ConceptMap mapFileFromJson(Map<String, Object?> json) {
     }
   }
   return ConceptMap(concepts: concepts, prereqs: prereqs);
+}
+
+/// `feed/<batchId>.json`: a batch of posts (design §5.6).
+Map<String, Object?> postsFileToJson(String batchId, List<Post> posts) => {
+      'schemaVersion': feedPackSchemaVersion,
+      'batchId': batchId,
+      'posts': [for (final p in posts) p.toJson()],
+    };
+
+List<Post> postsFileFromJson(Map<String, Object?> j) {
+  if (j['schemaVersion'] != feedPackSchemaVersion) throw FeedPackError('unsupported schemaVersion ${j['schemaVersion']}');
+  final posts = j['posts'];
+  if (posts is! List || posts.any((p) => p is! Map)) throw FeedPackError('"posts" must be a list of objects');
+  return [for (final p in posts) Post.fromJson(p as Map)];
 }
