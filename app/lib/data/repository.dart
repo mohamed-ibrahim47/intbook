@@ -119,6 +119,37 @@ class Repository {
     });
   }
 
+  Future<void> addUsage(String provider, String model, String windowStart,
+      {int requests = 1, required int inputTokens, required int outputTokens}) =>
+      db.rawInsert('''INSERT INTO usage(provider, model, window_start, requests, input_tokens, output_tokens)
+          VALUES(?, ?, ?, ?, ?, ?)
+          ON CONFLICT(provider, model, window_start) DO UPDATE SET
+            requests = requests + excluded.requests,
+            input_tokens = input_tokens + excluded.input_tokens,
+            output_tokens = output_tokens + excluded.output_tokens''',
+          [provider, model, windowStart, requests, inputTokens, outputTokens]);
+
+  Future<({int requests, int inputTokens, int outputTokens})> usage(
+      String provider, String model, String windowStart) async {
+    final rows = await db.query('usage',
+        where: 'provider = ? AND model = ? AND window_start = ?', whereArgs: [provider, model, windowStart]);
+    if (rows.isEmpty) return (requests: 0, inputTokens: 0, outputTokens: 0);
+    final r = rows.single;
+    return (
+      requests: r['requests'] as int,
+      inputTokens: r['input_tokens'] as int,
+      outputTokens: r['output_tokens'] as int,
+    );
+  }
+
+  Future<String?> setting(String key) async {
+    final rows = await db.query('settings', where: 'key = ?', whereArgs: [key]);
+    return rows.isEmpty ? null : rows.single['value'] as String;
+  }
+
+  Future<void> setSetting(String key, String value) =>
+      db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+
   /// Every book's concepts; prerequisites resolve by key within the same book, unknown ones drop.
   Future<ConceptMap> loadMap() async {
     final units = <String, List<int>>{};
