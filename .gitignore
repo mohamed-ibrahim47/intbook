@@ -1,0 +1,13 @@
+# Never commit: releases, signing material, books, local reports, scratch
+*.apk
+*.aab
+*.jks
+*.keystore
+key.properties
+keystore.properties
+**/tool/out/
+*.pdf
+*.epub
+.superpowers/
+debug-symbols/
+.env

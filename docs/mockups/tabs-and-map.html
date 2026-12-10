@@ -1,0 +1,105 @@
+<style>
+  .phones { display:flex; gap:22px; flex-wrap:wrap; justify-content:center; }
+  .phone { width:270px; height:560px; border-radius:30px; background:#0f1115; padding:10px; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  .screen { width:100%; height:100%; border-radius:22px; overflow:hidden; background:#f3f4f7; color:#1b1d22; font:13px/1.4 system-ui,sans-serif; display:flex; flex-direction:column; position:relative; }
+  .bar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:#fff; border-bottom:1px solid #e3e5ea; }
+  .ib { width:26px; height:26px; border-radius:8px; background:linear-gradient(135deg,#5b3df5,#11b3a6); color:#fff; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; letter-spacing:-2px; }
+  .bar b { font-size:15px; } .sp { flex:1; }
+  .body { flex:1; overflow:hidden; position:relative; }
+  .nav { display:flex; justify-content:space-around; background:#fff; border-top:1px solid #e3e5ea; padding:6px 0 8px; font-size:10px; color:#777; text-align:center; }
+  .nav div { font-size:17px; } .nav .on { color:#5b3df5; font-weight:700; }
+  .nav span { display:block; font-size:10px; }
+  .chips { display:flex; gap:6px; padding:8px; flex-wrap:wrap; }
+  .chip { font-size:10px; padding:3px 8px; border-radius:10px; background:#fff; border:1px solid #ddd; }
+  .chip.on { background:#5b3df5; color:#fff; border-color:#5b3df5; }
+  .n { position:absolute; font-size:10px; padding:4px 7px; border-radius:8px; border:2px solid; background:#fff; white-space:nowrap; }
+  .n.p { border-color:#11b3a6; background:#e9fbf9; }   /* passed */
+  .n.s { border-color:#5b3df5; background:#f4f2ff; }   /* seen */
+  .n.u { border-color:#c9ccd3; color:#888; }           /* not seen */
+  .n.next { box-shadow:0 0 0 3px #ffd166; }
+  .two { border-style:double; border-width:4px; }
+  svg.lines { position:absolute; inset:0; }
+  .legend { position:absolute; bottom:6px; left:8px; right:8px; background:#fff; border-radius:8px; padding:5px 7px; font-size:10px; display:flex; gap:8px; justify-content:space-between; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:3px; }
+  .unit { margin:8px; background:#fff; border-radius:12px; padding:8px 10px; }
+  .unit h5 { margin:0 0 4px; font-size:12px; }
+  .bar2 { height:6px; background:#eee; border-radius:3px; margin:4px 0 6px; } .bar2 div { height:100%; border-radius:3px; background:linear-gradient(90deg,#11b3a6,#5b3df5); }
+  .step { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:12px; }
+  .c { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; color:#fff; flex:none; }
+  .c.p { background:#11b3a6; } .c.s { background:#5b3df5; } .c.u { background:#c9ccd3; }
+  .tag { font-size:9px; color:#4b36d8; background:#eef0ff; padding:1px 5px; border-radius:6px; }
+  .book { display:flex; gap:8px; align-items:center; background:#fff; margin:8px; border-radius:12px; padding:8px; }
+  .cover { width:34px; height:44px; border-radius:3px; color:#fff; font-size:8px; display:flex; align-items:center; justify-content:center; text-align:center; flex:none; }
+</style>
+
+<h2>The tabs, and how the concept map looks</h2>
+<p class="subtitle">Bottom tabs: Feed · Reels · Map · Library. Two ways to draw the Map tab. Click the one you prefer, or both if you want a toggle between them.</p>
+
+<div class="cards">
+
+  <div class="card" data-choice="map-graph" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="phones"><div class="phone"><div class="screen">
+      <div class="bar"><div class="ib">IB</div><b>Map</b><div class="sp"></div><span style="font-size:11px">⤢ zoom</span></div>
+      <div class="chips"><span class="chip on">All books</span><span class="chip">Kafka TDG</span><span class="chip">DDIA</span></div>
+      <div class="body">
+        <svg class="lines" viewBox="0 0 250 360" preserveAspectRatio="none">
+          <g stroke="#b9bcc6" stroke-width="1.5" fill="none" marker-end="url(#a)">
+            <defs><marker id="a" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#b9bcc6"/></marker></defs>
+            <path d="M70,28 L60,78"/><path d="M150,28 L165,78"/><path d="M60,98 L95,148"/><path d="M165,98 L130,148"/>
+            <path d="M110,168 L70,218"/><path d="M120,168 L170,218"/><path d="M70,238 L110,288"/>
+          </g>
+        </svg>
+        <div class="n p" style="left:30px;top:10px">Log / commit log</div>
+        <div class="n p" style="left:130px;top:10px">Partitions</div>
+        <div class="n p two" style="left:20px;top:80px">Leaders &amp; followers</div>
+        <div class="n s" style="left:140px;top:80px">acks</div>
+        <div class="n s two" style="left:70px;top:150px">Replication / ISR</div>
+        <div class="n u next" style="left:25px;top:220px">Unclean leader election</div>
+        <div class="n u" style="left:150px;top:220px">min.insync</div>
+        <div class="n u" style="left:85px;top:290px">KRaft</div>
+        <div class="legend"><span><i class="dot" style="background:#11b3a6"></i>passed</span><span><i class="dot" style="background:#5b3df5"></i>seen</span><span><i class="dot" style="background:#c9ccd3"></i>not yet</span><span>▭▭ in 2 books</span></div>
+      </div>
+      <div class="nav"><div>🏠<span>Feed</span></div><div>▶<span>Reels</span></div><div class="on">🗺<span>Map</span></div><div>📚<span>Library</span></div></div>
+    </div></div></div></div>
+    <div class="card-body"><h3>A · Graph</h3><p>Boxes and arrows ("learn this first"), coloured by progress, yellow ring = next up. Shows how ideas connect across books; gets busy for big books (zoom + filter by book).</p></div>
+  </div>
+
+  <div class="card" data-choice="map-path" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="phones"><div class="phone"><div class="screen">
+      <div class="bar"><div class="ib">IB</div><b>Map</b><div class="sp"></div><span style="font-size:11px">All books ▾</span></div>
+      <div class="body" style="overflow:hidden">
+        <div class="unit"><h5>Kafka internals · 62%</h5><div class="bar2"><div style="width:62%"></div></div>
+          <div class="step"><div class="c p">✓</div>Log / commit log</div>
+          <div class="step"><div class="c p">✓</div>Partitions</div>
+          <div class="step"><div class="c p">✓</div>Leaders &amp; followers <span class="tag">2 books</span></div>
+          <div class="step"><div class="c s">●</div>acks</div>
+          <div class="step"><div class="c s">●</div>Replication / ISR <span class="tag">2 books</span></div>
+          <div class="step" style="font-weight:700"><div class="c u" style="box-shadow:0 0 0 3px #ffd166">▶</div>Unclean leader election · next</div>
+          <div class="step" style="color:#888"><div class="c u"></div>min.insync.replicas</div>
+          <div class="step" style="color:#888"><div class="c u"></div>KRaft</div>
+        </div>
+        <div class="unit"><h5>Storage engines · 15%</h5><div class="bar2"><div style="width:15%"></div></div>
+          <div class="step"><div class="c s">●</div>Log-structured storage</div>
+          <div class="step" style="color:#888"><div class="c u"></div>LSM trees</div>
+        </div>
+      </div>
+      <div class="nav"><div>🏠<span>Feed</span></div><div>▶<span>Reels</span></div><div class="on">🗺<span>Map</span></div><div>📚<span>Library</span></div></div>
+    </div></div></div></div>
+    <div class="card-body"><h3>B · Learning path</h3><p>The same map flattened into a path per topic (like Duolingo's skill path), % per topic, "next" highlighted. Easy to read; hides the cross-links.</p></div>
+  </div>
+
+  <div class="card" data-choice="library" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="phones"><div class="phone"><div class="screen">
+      <div class="bar"><div class="ib">IB</div><b>Library</b><div class="sp"></div><span style="font-size:18px;color:#5b3df5">＋</span></div>
+      <div class="body">
+        <div class="book"><div class="cover" style="background:#26323f">KAFKA<br>TDG</div><div style="flex:1"><b>Kafka: The Definitive Guide</b><div class="bar2"><div style="width:38%"></div></div><div style="font-size:10px;color:#666">38% · 41 concepts · 12 posts ready</div></div></div>
+        <div class="book"><div class="cover" style="background:#7a2e2e">DDIA</div><div style="flex:1"><b>Designing Data-Intensive Apps</b><div class="bar2"><div style="width:9%"></div></div><div style="font-size:10px;color:#666">9% · building map… 6 / 12 chapters</div></div></div>
+        <div class="book" style="opacity:.6"><div class="cover" style="background:#2f5d3a">PRO<br>GIT</div><div style="flex:1"><b>Pro Git</b> <span style="font-size:10px">(paused)</span><div style="font-size:10px;color:#666">not in the feed</div></div></div>
+        <div style="margin:8px;font-size:11px;color:#555;background:#fff;border-radius:10px;padding:8px">Writing with: <b>Gemini (free)</b> · today 14 / ~500 requests · History mode: <b>on</b></div>
+      </div>
+      <div class="nav"><div>🏠<span>Feed</span></div><div>▶<span>Reels</span></div><div>🗺<span>Map</span></div><div class="on">📚<span>Library</span></div></div>
+    </div></div></div></div>
+    <div class="card-body"><h3>Library tab (for reference)</h3><p>Your books, progress per book, map-building status, pause a book, which AI is writing and today's free quota.</p></div>
+  </div>
+
+</div>

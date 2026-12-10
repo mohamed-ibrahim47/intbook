@@ -1,0 +1,126 @@
+<style>
+  .phones { display:flex; gap:22px; flex-wrap:wrap; justify-content:center; }
+  .phone { width:270px; height:560px; border-radius:30px; background:#0f1115; padding:10px; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  .screen { width:100%; height:100%; border-radius:22px; overflow:hidden; background:#f3f4f7; color:#1b1d22; font:13px/1.4 system-ui,sans-serif; display:flex; flex-direction:column; position:relative; }
+  .bar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:#fff; border-bottom:1px solid #e3e5ea; }
+  .ib { width:26px; height:26px; border-radius:8px; background:linear-gradient(135deg,#5b3df5,#11b3a6); color:#fff; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; letter-spacing:-2px; }
+  .bar b { font-size:15px; }
+  .bar .sp { flex:1; }
+  .pill { font-size:10px; padding:2px 7px; border-radius:10px; background:#eef0ff; color:#4b36d8; }
+  .post { background:#fff; margin:8px; border-radius:12px; padding:10px; }
+  .who { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .cover { width:28px; height:36px; border-radius:3px; background:#222; color:#fff; font-size:8px; display:flex; align-items:center; justify-content:center; text-align:center; }
+  .meta { font-size:11px; color:#666; }
+  .post h4 { margin:4px 0; font-size:14px; }
+  .code { background:#1e1f29; color:#d7dae0; font:11px/1.35 ui-monospace,Consolas,monospace; border-radius:6px; padding:7px; margin:6px 0; white-space:pre; }
+  .src { font-size:10px; color:#555; background:#f4f1e8; border-radius:6px; padding:3px 6px; display:inline-block; }
+  .acts { display:flex; justify-content:space-between; margin-top:8px; font-size:11px; color:#444; border-top:1px solid #eee; padding-top:6px; }
+  .slide { background:#fff; margin:8px; border-radius:12px; padding:12px; height:300px; display:flex; flex-direction:column; }
+  .dots { text-align:center; font-size:16px; color:#bbb; letter-spacing:3px; }
+  .dots i { color:#5b3df5; font-style:normal; }
+  .diag { flex:1; display:flex; flex-direction:column; justify-content:center; gap:8px; }
+  .row { display:flex; gap:6px; align-items:center; justify-content:center; }
+  .box { border:2px solid #5b3df5; border-radius:8px; padding:6px 8px; font-size:11px; background:#f4f2ff; }
+  .box.f { border-color:#11b3a6; background:#e9fbf9; }
+  .box.x { border-color:#e05252; background:#fdeeee; }
+  .reel { background:#11131a; color:#fff; height:100%; display:flex; flex-direction:column; }
+  .reel .stage { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:10px; padding:14px; }
+  .reel .box { color:#1b1d22; }
+  .cap { background:rgba(255,255,255,.12); border-radius:8px; padding:8px; font-size:12px; margin:0 12px; }
+  .cap u { text-decoration:none; color:#ffd166; font-weight:700; }
+  .side { position:absolute; right:10px; bottom:120px; display:flex; flex-direction:column; gap:14px; font-size:18px; text-align:center; }
+  .side span { display:block; font-size:9px; }
+  .prog { height:3px; background:#333; margin:10px 12px; border-radius:2px; }
+  .prog div { width:40%; height:100%; background:#ffd166; border-radius:2px; }
+  .quiz .opt { border:1px solid #d6d8de; border-radius:8px; padding:7px; margin:5px 0; font-size:12px; background:#fff; }
+  .quiz .opt.ok { border-color:#11b3a6; background:#e9fbf9; }
+  .hist { border-left:3px solid #d99a2b; }
+</style>
+
+<h2>What should the feed be made of?</h2>
+<p class="subtitle">Four kinds of post, all about one real concept (Kafka replication). Click every kind you want in the feed. Say in the terminal what to change.</p>
+
+<div class="cards" data-multiselect>
+
+  <div class="card" data-choice="text-post" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="phones"><div class="phone"><div class="screen">
+        <div class="bar"><div class="ib">IB</div><b>IntBook</b><div class="sp"></div><span class="pill">Kafka 38%</span></div>
+        <div class="post">
+          <div class="who"><div class="cover">KAFKA<br>TDG</div><div><b>Kafka: The Definitive Guide</b><div class="meta">Concept · Replication</div></div></div>
+          <h4>Why a follower can drop out of the ISR</h4>
+          <div>The <b>in-sync replicas</b> are followers that kept up with the leader. Fall behind longer than this and you're out:</div>
+          <div class="code">replica.lag.time.max.ms=30000</div>
+          <div>Producers with <b>acks=all</b> wait only for ISR members, so a slow follower can't stall writes.</div>
+          <div style="margin-top:6px"><span class="src">📖 Book · p. 112–115</span></div>
+          <div class="acts"><span>✓ Got it</span><span>🔖 Save</span><span>⚠ This is wrong</span></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="card-body"><h3>A · Text post</h3><p>Short explanation + code, like a Facebook post. Cheapest to make, quickest to read.</p></div>
+  </div>
+
+  <div class="card" data-choice="carousel" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="phones"><div class="phone"><div class="screen">
+        <div class="bar"><div class="ib">IB</div><b>IntBook</b><div class="sp"></div><span class="pill">2 / 5</span></div>
+        <div class="slide">
+          <b>A write with acks=all</b>
+          <div class="diag">
+            <div class="row"><div class="box">Producer</div>→<div class="box">Leader</div></div>
+            <div class="row"><div class="box f">Follower 1 ✓</div><div class="box f">Follower 2 ✓</div></div>
+            <div class="row"><div class="box x">Follower 3 (lagging, out of ISR)</div></div>
+            <div style="text-align:center;font-size:12px">Leader replies once <b>every ISR member</b> has the record.</div>
+          </div>
+          <span class="src">📖 Book · p. 113</span>
+        </div>
+        <div class="dots">•<i>•</i>•••</div>
+        <div style="text-align:center;font-size:11px;color:#666">swipe sideways for the next slide</div>
+      </div></div></div>
+    </div>
+    <div class="card-body"><h3>B · Carousel</h3><p>3–6 slides with diagrams, swiped sideways. Good for flows and architecture.</p></div>
+  </div>
+
+  <div class="card" data-choice="reel" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="phones"><div class="phone"><div class="screen">
+        <div class="reel">
+          <div class="prog"><div></div></div>
+          <div class="stage">
+            <div class="box">Leader</div>
+            <div style="font-size:20px">⇣ ⇣ ⇣</div>
+            <div class="row"><div class="box f">F1</div><div class="box f">F2</div><div class="box x">F3 ⏳</div></div>
+          </div>
+          <div class="cap">"F3 hasn't caught up for 30 seconds, so the leader <u>drops it from the ISR</u>, and writes keep flowing."</div>
+          <div style="font-size:10px;color:#aaa;margin:8px 12px 12px">🔊 phone voice · 📖 p. 112–115 · 0:24 / 0:55</div>
+          <div class="side"><div>✓<span>got it</span></div><div>🔖<span>save</span></div><div>⚠<span>wrong</span></div></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="card-body"><h3>C · Reel</h3><p>Full-screen, ~1 min: animated diagram + captions, read aloud by the phone. Swipe up for the next.</p></div>
+  </div>
+
+  <div class="card" data-choice="quiz" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="phones"><div class="phone"><div class="screen">
+        <div class="bar"><div class="ib">IB</div><b>IntBook</b><div class="sp"></div><span class="pill">Quick check</span></div>
+        <div class="post quiz">
+          <div class="meta">From 3 days ago · Replication</div>
+          <h4>acks=all and one follower is 40 s behind. What happens to new writes?</h4>
+          <div class="opt">They wait for the slow follower</div>
+          <div class="opt ok">✓ They succeed: it's no longer in the ISR</div>
+          <div class="opt">They fail with an error</div>
+          <div style="margin-top:6px"><span class="src">📖 Book · p. 114</span></div>
+        </div>
+        <div class="post hist">
+          <div class="meta">History mode · 🌐 web</div>
+          <b>Why does Kafka have an ISR at all?</b>
+          <div style="font-size:12px">LinkedIn built Kafka in 2010–11 for activity logs; …</div>
+          <div style="margin-top:4px"><span class="src">🌐 2 links</span></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="card-body"><h3>D · Quick check + history card</h3><p>A spaced-out question on something you saw days ago, and a history-mode card with its sources.</p></div>
+  </div>
+
+</div>

@@ -1,0 +1,103 @@
+<style>
+  .icons { display:flex; gap:22px; justify-content:center; align-items:center; padding:12px 0; flex-wrap:wrap; }
+  .icons figure { margin:0; text-align:center; font:11px system-ui; color:#666; }
+  .home { display:flex; gap:12px; background:linear-gradient(160deg,#5a6b8c,#2a3448); padding:12px 14px; border-radius:14px; }
+  .home figure { color:#eee; }
+  .home.light { background:linear-gradient(160deg,#f1efe9,#d9dde6); }
+  .home.light figure { color:#333; }
+</style>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <clipPath id="sq"><rect width="120" height="120" rx="28"/></clipPath>
+
+    <!-- E: the one you picked -->
+    <symbol id="E" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#000"/>
+      <polygon points="18,20 37,20 37,102 27.5,92 18,102" fill="#fff"/>
+      <rect x="43" y="20" width="17" height="80" fill="#fff"/>
+      <path d="M51 28.5 H72 a15.75 15.75 0 0 1 0 31.5 H51 M51 60 H75 a15.75 15.75 0 0 1 0 31.5 H51" fill="none" stroke="#fff" stroke-width="17"/>
+    </symbol>
+
+    <!-- E2: ribbon hangs from the top edge of the icon -->
+    <symbol id="E2" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#000"/>
+      <g clip-path="url(#sq)"><polygon points="28,-2 46,-2 46,100 37,90 28,100" fill="#fff"/></g>
+      <rect x="52" y="30" width="17" height="66" fill="#fff"/>
+      <path d="M60 38.5 H79 a12.25 12.25 0 0 1 0 24.5 H60 M60 63 H82 a12.25 12.25 0 0 1 0 24.5 H60" fill="none" stroke="#fff" stroke-width="17"/>
+    </symbol>
+
+    <!-- E3: everything softened: rounded ribbon top, rounded B joins -->
+    <symbol id="E3" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#000"/>
+      <path d="M18 27 a7 7 0 0 1 7 -7 H30 a7 7 0 0 1 7 7 V102 L27.5 92 L18 102 Z" fill="#fff"/>
+      <rect x="43" y="20" width="17" height="80" rx="7" fill="#fff"/>
+      <path d="M51 28.5 H72 a15.75 15.75 0 0 1 0 31.5 H51 M51 60 H75 a15.75 15.75 0 0 1 0 31.5 H51" fill="none" stroke="#fff" stroke-width="17" stroke-linejoin="round"/>
+    </symbol>
+
+    <!-- E4: the ribbon IS the B's spine and hangs below it -->
+    <symbol id="E4" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#000"/>
+      <polygon points="28,18 47,18 47,106 37.5,96 28,106" fill="#fff"/>
+      <path d="M38 26.5 H72 a13.25 13.25 0 0 1 0 26.5 H38 M38 53 H75 a13.25 13.25 0 0 1 0 26.5 H38" fill="none" stroke="#fff" stroke-width="17"/>
+    </symbol>
+
+    <!-- E5: bookmark + lowercase b -->
+    <symbol id="E5" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#000"/>
+      <polygon points="20,18 38,18 38,102 29,93 20,102" fill="#fff"/>
+      <rect x="44" y="18" width="17" height="80" rx="2" fill="#fff"/>
+      <circle cx="76" cy="76" r="15" fill="none" stroke="#fff" stroke-width="17"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h2>Building on E (bookmark I)</h2>
+<p class="subtitle">The original E first, then four variations. Click any you like; say in the terminal what to keep or mix.</p>
+
+<div class="cards" data-multiselect>
+  <div class="card" data-choice="E-original" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="icons">
+      <figure><svg width="130" height="130"><use href="#E"/></svg><br>large</figure>
+      <div class="home"><figure><svg width="52" height="52"><use href="#E"/></svg><br>IntBook</figure></div>
+      <div class="home light"><figure><svg width="52" height="52"><use href="#E"/></svg><br>IntBook</figure></div>
+    </div></div>
+    <div class="card-body"><h3>E · Original</h3><p>Bookmark I beside a bold B, for comparison.</p></div>
+  </div>
+
+  <div class="card" data-choice="E2-hanging" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="icons">
+      <figure><svg width="130" height="130"><use href="#E2"/></svg><br>large</figure>
+      <div class="home"><figure><svg width="52" height="52"><use href="#E2"/></svg><br>IntBook</figure></div>
+      <div class="home light"><figure><svg width="52" height="52"><use href="#E2"/></svg><br>IntBook</figure></div>
+    </div></div>
+    <div class="card-body"><h3>E2 · Hanging ribbon</h3><p>The ribbon drops in from the top edge of the icon, like a real bookmark sticking out of a closed book.</p></div>
+  </div>
+
+  <div class="card" data-choice="E3-soft" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="icons">
+      <figure><svg width="130" height="130"><use href="#E3"/></svg><br>large</figure>
+      <div class="home"><figure><svg width="52" height="52"><use href="#E3"/></svg><br>IntBook</figure></div>
+      <div class="home light"><figure><svg width="52" height="52"><use href="#E3"/></svg><br>IntBook</figure></div>
+    </div></div>
+    <div class="card-body"><h3>E3 · Softened</h3><p>Same layout with rounded corners on the ribbon and the B. Calmer, more "app-like".</p></div>
+  </div>
+
+  <div class="card" data-choice="E4-spine" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="icons">
+      <figure><svg width="130" height="130"><use href="#E4"/></svg><br>large</figure>
+      <div class="home"><figure><svg width="52" height="52"><use href="#E4"/></svg><br>IntBook</figure></div>
+      <div class="home light"><figure><svg width="52" height="52"><use href="#E4"/></svg><br>IntBook</figure></div>
+    </div></div>
+    <div class="card-body"><h3>E4 · Ribbon is the spine</h3><p>The bookmark is the B's back and hangs below it: I and B truly stuck together in one shape.</p></div>
+  </div>
+
+  <div class="card" data-choice="E5-lowercase" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="icons">
+      <figure><svg width="130" height="130"><use href="#E5"/></svg><br>large</figure>
+      <div class="home"><figure><svg width="52" height="52"><use href="#E5"/></svg><br>IntBook</figure></div>
+      <div class="home light"><figure><svg width="52" height="52"><use href="#E5"/></svg><br>IntBook</figure></div>
+    </div></div>
+    <div class="card-body"><h3>E5 · Bookmark + lowercase b</h3><p>Ribbon I with a round lowercase b. Simpler shapes, reads well tiny.</p></div>
+  </div>
+</div>
