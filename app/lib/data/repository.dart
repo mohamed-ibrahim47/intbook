@@ -54,6 +54,26 @@ class Repository {
     return rows.single['status'] as String;
   }
 
+  /// Every book, oldest first. Pausing is separate from status, so a paused book resumes where it was.
+  Future<List<({String id, String title, String status, bool paused})>> books() async {
+    final rows = await db.query('books', orderBy: 'added_at, id');
+    return [
+      for (final r in rows)
+        (id: r['id'] as String, title: r['title'] as String, status: r['status'] as String, paused: r['paused'] == 1)
+    ];
+  }
+
+  Future<void> setPaused(String bookId, bool paused) =>
+      db.update('books', {'paused': paused ? 1 : 0}, where: 'id = ?', whereArgs: [bookId]);
+
+  /// Concepts whose posts failed the quote check twice; not planned again until cleared.
+  Future<Set<String>> droppedConcepts() async {
+    final rows = await db.query('settings', columns: ['key'], where: "key LIKE 'dropped:%'");
+    return {for (final r in rows) (r['key'] as String).substring('dropped:'.length)};
+  }
+
+  Future<void> markConceptDropped(String conceptId) => setSetting('dropped:$conceptId', DateTime.now().toUtc().toIso8601String());
+
   Future<String> bookTitle(String bookId) async {
     final rows = await db.query('books', columns: ['title'], where: 'id = ?', whereArgs: [bookId]);
     return rows.isEmpty ? bookId : rows.single['title'] as String;

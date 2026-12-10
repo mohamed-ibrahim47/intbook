@@ -13,7 +13,8 @@ Future<Database> openIntbookDb(String path) => openDatabase(
         b.execute('''CREATE TABLE books(
           id TEXT PRIMARY KEY, title TEXT NOT NULL, format TEXT NOT NULL, file_path TEXT NOT NULL,
           added_at TEXT NOT NULL,
-          status TEXT NOT NULL CHECK (status IN ('importing','mapping','ready','paused')))''');
+          status TEXT NOT NULL CHECK (status IN ('importing','mapping','ready')),
+          paused INTEGER NOT NULL DEFAULT 0)''');
         b.execute('''CREATE TABLE units(
           book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
           chapter INTEGER NOT NULL, label TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(book_id, idx))''');

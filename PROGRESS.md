@@ -9,9 +9,12 @@
   ordering, SQLite storage, Gemini provider with quota planner (Pacific-midnight reset), map-pass prompt and
   resumable map builder. **Waiting on:** the user's two live runs with their Gemini key
   (`tool/gemini_live_check.dart`, `tool/map_live_check.dart`), then the final review and merge to `main`.
-- Next: M3 (posts) gets its own detailed plan. It needs: the post-writing prompts + schemas in `engine/`,
-  `Prompts.tasks` extended, the quote check wired on every citation, and the writer-tier quota (20/day is tight:
-  batch several posts per request).
+- 2026-12-11: M0–M2 merged to `main` after the final review (1 Critical + 3 Important fixed, 11 Minor deferred:
+  see "Deferred minors" below). User: "merge to main and continue until u finish the remaining points in the plan".
+- 2026-12-11: **M3 built** (`docs/superpowers/plans/2026-12-11-m3-posts.md`, branch `m3-posts`): post model +
+  feed-pack posts file, posts/seen/links storage, write-posts and match-books prompts, cross-book matcher,
+  post writer with the quote-check gate (retry once, then drop), feed filler (maps first, ~20 posts + 5 reels
+  ahead, quota pause). The WorkManager background job moved to M4 (needs the app's services).
 
 ## Decisions made while building
 
@@ -26,8 +29,21 @@
   can't block (blocked concepts fill in by fewest unseen prerequisites).
 - Quota: a day runs midnight to midnight US Pacific; the map pass may use only 60% of a model's daily limit;
   a per-day 429 marks the model exhausted until reset; the writer falls back to the cheap model.
+- Posts: one writer request = up to 4 concepts of one book; post + quick check (+ reel when stock is low) per
+  concept, all-or-nothing through the quote check; quotes may cite only the units sent for that concept.
+  Concepts linked to one seen in another book get a "What this book adds" text post, never a reel.
+- Pausing is a flag on the book, separate from its status (importing / mapping / ready).
 - Map pass: ≤60,000 characters per request (a long chapter becomes parts, units never split); one retry on
   invalid JSON; unit numbers outside the chapter are dropped.
+
+## Deferred minors (from reviews; fix when the code is next touched)
+
+- M0–M2: split-chapter part can cite another part's unit; empty API key garbles error scrubbing; odd Gemini
+  shapes escape as TypeError; blocked/5xx requests not counted against quota and canSpend/record can race;
+  writer per-day 429 falls back only on the next call; EPUB edge cases (damaged entries, no-text EPUB,
+  linear="no"/nav as chapters, repeated title heading merged); roman front matter far from numbered pages uses
+  file numbers; feed_pack imports the import layer, map files accept unit-less concepts / duplicate ids; no caps
+  on concept count or name length. (Paused-status overwrite: fixed in M3, pause is now a separate flag.)
 
 ## Spike findings
 

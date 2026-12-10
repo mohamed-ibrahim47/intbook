@@ -1,0 +1,134 @@
+import '../core/concept_map.dart';
+import '../core/ordering.dart';
+import '../core/post.dart';
+import '../data/repository.dart';
+import 'book_matcher.dart';
+import 'map_builder.dart';
+import 'post_writer.dart';
+import 'prompts.dart';
+import 'provider.dart';
+
+const feedKinds = [PostKind.text, PostKind.carousel];
+
+/// Concepts per writer request.
+const conceptsPerWrite = 4;
+
+class FillResult {
+  const FillResult({this.written = 0, this.dropped = 0, this.waitingUntil, this.mappingBooks = const [], this.errors = const []});
+
+  /// Feed posts (text / carousel) written in this run.
+  final int written;
+  final int dropped;
+
+  /// Set when the daily quota ran out; the next fill after this time continues.
+  final DateTime? waitingUntil;
+
+  /// Books whose map is still being built (their posts wait for it).
+  final List<String> mappingBooks;
+
+  /// Non-quota failures, one line each (the fill carries on with other books).
+  final List<String> errors;
+}
+
+/// Generate ahead (design §5.5): finish maps, link books, then keep [target] unseen feed posts and
+/// [reelTarget] reels ready, in concept-graph order across active books.
+class FeedFiller {
+  FeedFiller({required this.provider, required this.prompts, required this.repo, this.target = 20, this.reelTarget = 5})
+      : _mapper = MapBuilder(provider: provider, prompts: prompts, repo: repo),
+        _matcher = BookMatcher(provider: provider, prompts: prompts, repo: repo),
+        _writer = PostWriter(provider: provider, prompts: prompts, repo: repo);
+
+  final AiProvider provider;
+  final Prompts prompts;
+  final Repository repo;
+  final int target;
+  final int reelTarget;
+  final MapBuilder _mapper;
+  final BookMatcher _matcher;
+  final PostWriter _writer;
+  bool _running = false;
+
+  Future<FillResult> fill() async {
+    if (_running) return const FillResult();
+    _running = true;
+    try {
+      return await _fill();
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<FillResult> _fill() async {
+    final errors = <String>[];
+    final mapping = <String>[];
+    var written = 0, dropped = 0;
+    FillResult result({DateTime? waitingUntil}) =>
+        FillResult(written: written, dropped: dropped, waitingUntil: waitingUntil, mappingBooks: mapping, errors: errors);
+
+    try {
+      // 1. Maps first: a book's posts start only when its whole map is done.
+      for (final b in (await repo.books()).where((b) => !b.paused && b.status != 'ready')) {
+        try {
+          final p = await _mapper.buildAll(b.id);
+          if (p.waitingUntil != null) {
+            mapping.add(b.id);
+            return result(waitingUntil: p.waitingUntil);
+          }
+          if (!p.done) mapping.add(b.id);
+        } on ProviderError catch (e) {
+          mapping.add(b.id);
+          errors.add('${b.title}: $e');
+        }
+      }
+
+      // 2. Link each newly ready book to the others, once.
+      final books = await repo.books();
+      final ready = {for (final b in books) if (b.status == 'ready' && !b.paused) b.id};
+      for (final id in ready) {
+        if (await repo.setting('matched:$id') != null) continue;
+        try {
+          await _matcher.match(id);
+        } on ProviderError catch (e) {
+          errors.add('matching ${books.firstWhere((b) => b.id == id).title}: $e');
+        }
+      }
+
+      // 3. Write ahead.
+      final need = target - await repo.countReady(feedKinds);
+      if (need <= 0) return result();
+      final map = await repo.loadMap();
+      final seen = await repo.seenConcepts();
+      final planned = {...seen, ...await repo.conceptsWithPosts(), ...await repo.droppedConcepts()};
+      final known = {...planned, for (final id in map.concepts.keys) if (map.linkedTo(id).any(planned.contains)) id};
+      final next = nextConcepts(map, planned,
+          count: need, pausedBooks: {for (final b in books) if (!ready.contains(b.id)) b.id}, alsoKnown: known);
+
+      var reels = reelTarget - await repo.countReady(const [PostKind.reel]);
+      final byBook = <String, List<WriteJob>>{};
+      for (final c in next) {
+        final seenTwin = map.linkedTo(c.id).where(seen.contains).map((id) => map.concepts[id]).whereType<Concept>().firstOrNull;
+        final reel = seenTwin == null && reels > 0;
+        if (reel) reels--;
+        (byBook[c.bookId] ??= []).add(WriteJob(concept: c, reel: reel, seenElsewhere: seenTwin));
+      }
+      for (final jobs in byBook.values) {
+        for (var i = 0; i < jobs.length; i += conceptsPerWrite) {
+          final chunk = jobs.sublist(i, i + conceptsPerWrite > jobs.length ? jobs.length : i + conceptsPerWrite);
+          try {
+            final r = await _writer.write(chunk);
+            written += r.posts.where((p) => feedKinds.contains(p.kind)).length;
+            dropped += r.dropped.length;
+            for (final id in r.dropped) {
+              await repo.markConceptDropped(id);
+            }
+          } on ProviderError catch (e) {
+            errors.add('writing posts: $e');
+          }
+        }
+      }
+      return result();
+    } on QuotaExhausted catch (e) {
+      return result(waitingUntil: e.resetsAt);
+    }
+  }
+}
