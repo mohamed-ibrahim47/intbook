@@ -19,7 +19,7 @@ class EpubFormatException implements Exception {
 }
 
 /// EPUB has no fixed pages: each spine document is a chapter, split into one unit per
-/// h1–h3 section, labelled "§ <chapter> › <section>".
+/// h1–h3 section, labelled `§ chapter › section`.
 ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) {
   final Archive arc;
   try {
