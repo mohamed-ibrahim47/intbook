@@ -1,0 +1,216 @@
+import 'dart:convert';
+
+import '../core/concept_map.dart';
+import '../core/feed_pack.dart';
+import '../core/post.dart';
+import '../core/quote_check.dart';
+import '../core/text_unit.dart';
+import '../data/repository.dart';
+import 'json_call.dart';
+import 'prompts.dart';
+import 'provider.dart';
+
+const writeTask = 'write_posts';
+
+/// Largest user message for one writer request, in characters.
+const maxWriteChars = 60000;
+
+/// One concept to write. [seenElsewhere] is the linked concept the reader already learned in another
+/// book: the writer then makes a short "what this book adds" post instead of a full lesson.
+class WriteJob {
+  const WriteJob({required this.concept, this.reel = false, this.seenElsewhere});
+
+  final Concept concept;
+  final bool reel;
+  final Concept? seenElsewhere;
+}
+
+class WriteResult {
+  const WriteResult({required this.posts, required this.dropped});
+
+  final List<Post> posts;
+
+  /// Concept ids whose answer failed the quote check twice.
+  final List<String> dropped;
+}
+
+/// Writes posts for up to a few concepts of one book in one request (design §5.4). Every item must
+/// cite units the map recorded for its concept with quotes found in their text; a failing concept is
+/// asked for once more with a stricter note, then dropped. Passing posts are stored as ready.
+class PostWriter {
+  PostWriter({required this.provider, required this.prompts, required this.repo, DateTime Function()? now})
+      : _now = now ?? DateTime.now;
+
+  final AiProvider provider;
+  final Prompts prompts;
+  final Repository repo;
+  final DateTime Function() _now;
+
+  Future<WriteResult> write(List<WriteJob> jobs) async {
+    if (jobs.isEmpty) return const WriteResult(posts: [], dropped: []);
+    final bookId = jobs.first.concept.bookId;
+    if (jobs.any((j) => j.concept.bookId != bookId)) throw ArgumentError('all jobs of one write share a book');
+
+    final sent = await _unitsFor(jobs);
+    final posts = <Post>[];
+    var pending = jobs;
+    for (var attempt = 0; attempt < 2 && pending.isNotEmpty; attempt++) {
+      final items = await completeParsed(provider, await _request(pending, sent, strict: attempt > 0), _parse);
+      final failed = <WriteJob>[];
+      for (final j in pending) {
+        final item = items[j.concept.id];
+        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length);
+        if (made == null) {
+          failed.add(j);
+        } else {
+          posts.addAll(made);
+        }
+      }
+      pending = failed;
+    }
+    await repo.savePosts(posts);
+    return WriteResult(posts: posts, dropped: [for (final j in pending) j.concept.id]);
+  }
+
+  /// Each concept gets an equal share of the message; its units go in order until the share is used
+  /// (always at least one). Returns the units actually sent, per concept.
+  Future<Map<String, List<TextUnit>>> _unitsFor(List<WriteJob> jobs) async {
+    final share = (maxWriteChars - 400 * jobs.length) ~/ jobs.length;
+    final out = <String, List<TextUnit>>{};
+    for (final j in jobs) {
+      final units = <TextUnit>[];
+      var size = 0;
+      for (final i in j.concept.units) {
+        final u = await repo.unit(j.concept.bookId, i);
+        if (u == null) continue;
+        final len = _block(u).length;
+        if (units.isNotEmpty && size + len > share) break;
+        if (units.isEmpty && len > share) {
+          units.add(TextUnit(bookId: u.bookId, index: u.index, chapter: u.chapter, label: u.label, text: u.text.substring(0, share - 60)));
+          break;
+        }
+        units.add(u);
+        size += len;
+      }
+      out[j.concept.id] = units;
+    }
+    return out;
+  }
+
+  Future<AiRequest> _request(List<WriteJob> jobs, Map<String, List<TextUnit>> sent, {required bool strict}) async {
+    final b = StringBuffer('CONCEPTS\n');
+    for (final j in jobs) {
+      final c = j.concept;
+      final units = sent[c.id]!.map((u) => u.index).join(', ');
+      b.write('- ${c.id} | ${c.name} | ${c.summary} | units: $units | reel: ${j.reel && j.seenElsewhere == null ? 'yes' : 'no'}');
+      final s = j.seenElsewhere;
+      if (s != null) b.write(' | seen before: ${s.name} (${await repo.bookTitle(s.bookId)}): ${s.summary}');
+      b.writeln();
+    }
+    if (strict) {
+      b.writeln('\nIMPORTANT: the previous answer for these concepts failed the check. Copy every quote character '
+          'for character from the units listed for its concept, and give that unit number.');
+    }
+    final all = {for (final us in sent.values) for (final u in us) u.index: u}.values.toList()
+      ..sort((a, x) => a.index.compareTo(x.index));
+    b.writeln();
+    for (final u in all) {
+      b.writeln(_block(u));
+    }
+    return AiRequest(task: writeTask, system: prompts.system(writeTask), user: b.toString(), schema: prompts.schema(writeTask), tier: ModelTier.writer);
+  }
+
+  /// Builds the concept's posts, or null when any part fails the source-of-truth rules.
+  Future<List<Post>?> _gate(WriteJob j, Map item, List<TextUnit> sent, int order) async {
+    final c = j.concept;
+    final allowed = {for (final u in sent) u.index};
+    Future<List<Citation>?> cites(Object? raw) async {
+      if (raw is! List || raw.isEmpty) return null;
+      final out = <Citation>[];
+      for (final x in raw) {
+        if (x is! Map || x['unit'] is! int || x['quote'] is! String) return null;
+        final cite = Citation(bookId: c.bookId, unit: x['unit'] as int, quote: x['quote'] as String);
+        if (!allowed.contains(cite.unit)) return null;
+        final verdict = checkQuote(cite, await repo.unit(c.bookId, cite.unit), next: await repo.unit(c.bookId, cite.unit + 1));
+        if (verdict != QuoteVerdict.found) return null;
+        out.add(cite);
+      }
+      return out;
+    }
+
+    try {
+      final post = item['post'], quiz = item['quiz'], reel = item['reel'];
+      if (post is! Map || quiz is! Map) return null;
+      final postCites = await cites(post['citations']);
+      final quizCites = await cites(quiz['citations']);
+      if (postCites == null || quizCites == null) return null;
+      final adds = j.seenElsewhere != null;
+      final wantReel = j.reel && !adds;
+      List<Citation>? reelCites;
+      if (wantReel) {
+        if (reel is! Map) return null;
+        reelCites = await cites(reel['citations']);
+        if (reelCites == null) return null;
+      }
+
+      final base = _now().toUtc();
+      var n = 0;
+      Post make(PostKind kind, List<Citation> cs, {String title = '', String body = '', List<Slide> slides = const [],
+          List<ReelScene> scenes = const [], Quiz? q}) {
+        final at = base.add(Duration(microseconds: order * 10 + n++));
+        return Post(
+          id: '${c.id}#${kind.name}#${at.microsecondsSinceEpoch}',
+          conceptId: c.id,
+          bookId: c.bookId,
+          kind: kind,
+          language: 'en',
+          source: SourceLabel.book,
+          citations: cs,
+          title: title,
+          body: body,
+          slides: slides,
+          scenes: scenes,
+          quiz: q,
+          adds: adds && kind != PostKind.quiz,
+          createdAt: at,
+        );
+      }
+
+      final slides = [for (final s in (post['slides'] is List ? post['slides'] as List : const [])) if (s is Map) Slide.fromJson(s)];
+      final carousel = !adds && post['kind'] == 'carousel' && slides.length >= 2;
+      final out = [
+        make(carousel ? PostKind.carousel : PostKind.text, postCites,
+            title: '${post['title'] ?? c.name}',
+            body: '${post['body'] ?? ''}',
+            slides: carousel ? slides : const []),
+        make(PostKind.quiz, quizCites, title: c.name, q: Quiz.fromJson(quiz)),
+      ];
+      if (wantReel) {
+        final scenes = [for (final s in ((reel as Map)['scenes'] is List ? reel['scenes'] as List : const [])) if (s is Map) ReelScene.fromJson(s)];
+        if (scenes.isEmpty) return null;
+        out.add(make(PostKind.reel, reelCites!, title: '${reel['title'] ?? c.name}', scenes: scenes));
+      }
+      return out;
+    } on FeedPackError {
+      return null;
+    }
+  }
+}
+
+String _block(TextUnit u) => '<<unit ${u.index} | ${u.label}>>\n${u.text}\n';
+
+/// Items by concept id. Only the top-level shape is enforced here; each item is checked by the gate.
+Map<String, Map> _parse(String json) {
+  final Object? root;
+  try {
+    root = jsonDecode(json);
+  } on FormatException {
+    throw const FormatException('not JSON');
+  }
+  final items = root is Map ? root['items'] : null;
+  if (items is! List) throw const FormatException('missing items list');
+  return {
+    for (final i in items)
+      if (i is Map && i['concept'] is String) i['concept'] as String: i,
+  };
+}

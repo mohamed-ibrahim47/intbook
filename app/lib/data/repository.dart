@@ -54,6 +54,11 @@ class Repository {
     return rows.single['status'] as String;
   }
 
+  Future<String> bookTitle(String bookId) async {
+    final rows = await db.query('books', columns: ['title'], where: 'id = ?', whereArgs: [bookId]);
+    return rows.isEmpty ? bookId : rows.single['title'] as String;
+  }
+
   Future<void> setBookStatus(String bookId, String status) =>
       db.update('books', {'status': status}, where: 'id = ?', whereArgs: [bookId]);
 
