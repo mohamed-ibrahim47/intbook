@@ -92,6 +92,11 @@ class Repository {
     return rows.single['i'] as int?;
   }
 
+  Future<int> mappedChapterCount(String bookId) async {
+    final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM chapters WHERE book_id = ? AND mapped = 1', [bookId]);
+    return rows.single['n'] as int;
+  }
+
   /// Stores one chapter's concepts, merging by [conceptKey] with the book's existing concepts
   /// (first name and summary win, units are unioned), and marks the chapter mapped. All or nothing.
   Future<void> saveChapterConcepts(String bookId, int chapter, List<RawConcept> concepts) async {
