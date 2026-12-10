@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/quota.dart';
+import 'book_importer.dart';
 import 'services.dart';
 
 /// A ready post plus what the card shows around it.
@@ -140,6 +143,18 @@ class AppState extends ChangeNotifier {
       filling = false;
       await refresh();
     }
+  }
+
+  /// Imports a book and starts building its map. Returns a message for the reader on failure.
+  Future<String?> addBook(String path) async {
+    try {
+      await services.importer().importFile(path);
+    } on ImportError catch (e) {
+      return e.message;
+    }
+    await refresh();
+    unawaited(fill());
+    return null;
   }
 
   Future<void> markSeen(String postId) async {

@@ -57,6 +57,12 @@ class FakeAppState extends AppState {
     notifyListeners();
   }
 
+  @override
+  Future<String?> addBook(String path) async {
+    calls.add('add $path');
+    return null;
+  }
+
   void setLastFill(FillResult r) => lastFill = r;
 }
 

@@ -11,6 +11,7 @@ import '../engine/gemini_provider.dart';
 import '../engine/prompts.dart';
 import '../engine/provider.dart';
 import '../engine/quota.dart';
+import 'book_importer.dart';
 import 'key_store.dart';
 import 'models_config.dart';
 
@@ -72,6 +73,8 @@ class AppServices {
         return null;
     }
   }
+
+  BookImporter importer() => BookImporter(repo: repo, booksDir: booksDir);
 
   Future<FeedFiller?> filler() async {
     final pr = await provider();
