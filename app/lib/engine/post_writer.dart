@@ -57,18 +57,21 @@ class PostWriter {
     for (var attempt = 0; attempt < 2 && pending.isNotEmpty; attempt++) {
       final items = await completeParsed(provider, await _request(pending, sent, strict: attempt > 0), _parse);
       final failed = <WriteJob>[];
+      final passed = <Post>[];
       for (final j in pending) {
         final item = items[j.concept.id];
-        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length);
+        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length + passed.length);
         if (made == null) {
           failed.add(j);
         } else {
-          posts.addAll(made);
+          passed.addAll(made);
         }
       }
+      // Saved per attempt, so posts already paid for survive a quota stop on the retry.
+      await repo.savePosts(passed);
+      posts.addAll(passed);
       pending = failed;
     }
-    await repo.savePosts(posts);
     return WriteResult(posts: posts, dropped: [for (final j in pending) j.concept.id]);
   }
 
@@ -86,7 +89,8 @@ class PostWriter {
         final len = _block(u).length;
         if (units.isNotEmpty && size + len > share) break;
         if (units.isEmpty && len > share) {
-          units.add(TextUnit(bookId: u.bookId, index: u.index, chapter: u.chapter, label: u.label, text: u.text.substring(0, share - 60)));
+          final room = (share - (len - u.text.length)).clamp(0, u.text.length);
+          units.add(TextUnit(bookId: u.bookId, index: u.index, chapter: u.chapter, label: u.label, text: u.text.substring(0, room)));
           break;
         }
         units.add(u);

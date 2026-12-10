@@ -187,3 +187,4 @@ void main() {
     expect(await repo.setting('matched:d'), isNotNull);
   });
 }
+
