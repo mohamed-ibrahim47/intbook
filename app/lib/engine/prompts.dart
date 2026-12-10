@@ -7,7 +7,7 @@ class Prompts {
   Prompts._(this._systems, this._schemas);
 
   /// Tasks whose prompt and schema ship with the app. Add a task here when its files land in engine/.
-  static const tasks = ['map_chapter'];
+  static const tasks = ['map_chapter', 'write_posts', 'match_books'];
 
   final Map<String, String> _systems;
   final Map<String, Map<String, Object?>> _schemas;

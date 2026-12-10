@@ -10,5 +10,10 @@ void main() {
     expect(p.system('map_chapter'), contains('<<unit N | LABEL>>'));
     expect(p.schema('map_chapter')['required'], ['concepts']);
     expect(() => p.system('nope'), throwsArgumentError);
+    expect(p.system('write_posts'), contains('<<unit N | LABEL>>'));
+    expect(p.system('write_posts'), contains('seen before:'));
+    expect(p.schema('write_posts')['required'], ['items']);
+    expect(p.system('match_books'), contains('NEW BOOK'));
+    expect(p.schema('match_books')['required'], ['links']);
   });
 }
