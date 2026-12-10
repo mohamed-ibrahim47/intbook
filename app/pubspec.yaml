@@ -69,6 +69,7 @@ flutter:
   # Copy of ../engine made by tool/sync_engine.dart. List each subfolder here when it is created.
   assets:
     - assets/engine/
+    - assets/engine/schemas/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
