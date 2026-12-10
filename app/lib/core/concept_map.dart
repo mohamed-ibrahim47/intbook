@@ -43,7 +43,7 @@ class Concept {
 
 /// All concepts across books plus "learn this first" edges.
 class ConceptMap {
-  const ConceptMap({required this.concepts, required this.prereqs});
+  const ConceptMap({required this.concepts, required this.prereqs, this.links = const {}});
 
   ConceptMap.empty() : this(concepts: {}, prereqs: {});
 
@@ -53,4 +53,9 @@ class ConceptMap {
   final Map<String, Set<String>> prereqs;
 
   Set<String> prereqsOf(String id) => prereqs[id] ?? const {};
+
+  /// Cross-book "same concept" links (design §5.3.4), both directions.
+  final Map<String, Set<String>> links;
+
+  Set<String> linkedTo(String id) => links[id] ?? const {};
 }

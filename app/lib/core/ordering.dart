@@ -4,16 +4,19 @@ import 'concept_map.dart';
 /// in its book first, alternating between books (in book-id order). When fewer than [count] are
 /// ready, the rest are filled with blocked concepts ordered by (unseen prerequisites, first unit),
 /// which also breaks prerequisite cycles. Prerequisites missing from the map never block.
+/// [alsoKnown] counts as seen for prerequisites only (e.g. concepts linked to ones seen in another
+/// book, or concepts already queued as posts) without removing them from the candidates.
 List<Concept> nextConcepts(
   ConceptMap map,
   Set<String> seen, {
   required int count,
   Set<String> pausedBooks = const {},
+  Set<String> alsoKnown = const {},
 }) {
   final candidates =
       map.concepts.values.where((c) => !seen.contains(c.id) && !pausedBooks.contains(c.bookId)).toList();
   int unseenPrereqs(Concept c) =>
-      map.prereqsOf(c.id).where((p) => map.concepts.containsKey(p) && !seen.contains(p)).length;
+      map.prereqsOf(c.id).where((p) => map.concepts.containsKey(p) && !seen.contains(p) && !alsoKnown.contains(p)).length;
 
   final readyByBook = <String, List<Concept>>{};
   final blocked = <Concept>[];

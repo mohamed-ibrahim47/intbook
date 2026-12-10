@@ -36,6 +36,13 @@ Future<Database> openIntbookDb(String path) => openDatabase(
           requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
           output_tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, model, window_start))''');
         b.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+        b.execute('''CREATE TABLE posts(
+          id TEXT PRIMARY KEY, concept_id TEXT NOT NULL, book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('ready','seen','held','dropped')),
+          json TEXT NOT NULL, created_at TEXT NOT NULL)''');
+        b.execute('CREATE INDEX posts_status ON posts(status, kind, created_at)');
+        b.execute('CREATE TABLE seen_concepts(concept_id TEXT PRIMARY KEY, at TEXT NOT NULL)');
+        b.execute('CREATE TABLE concept_links(a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY(a, b))');
         await b.commit(noResult: true);
       },
     );

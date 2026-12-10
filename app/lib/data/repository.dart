@@ -1,7 +1,10 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../core/concept_map.dart';
+import 'dart:convert';
+
 import '../core/normalize.dart';
+import '../core/post.dart';
 import '../core/text_unit.dart';
 import '../import/extracted_book.dart';
 
@@ -174,6 +177,65 @@ class Repository {
   Future<void> setSetting(String key, String value) =>
       db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// Stores posts; quick checks are always `held` (M6 schedules them into the feed).
+  Future<void> savePosts(List<Post> posts, {String status = 'ready'}) async {
+    final batch = db.batch();
+    for (final p in posts) {
+      batch.insert(
+          'posts',
+          {
+            'id': p.id,
+            'concept_id': p.conceptId,
+            'book_id': p.bookId,
+            'kind': p.kind.name,
+            'status': p.kind == PostKind.quiz ? 'held' : status,
+            'json': jsonEncode(p.toJson()),
+            'created_at': p.createdAt.toUtc().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  String _kinds(List<PostKind> kinds) => kinds.map((k) => "'${k.name}'").join(',');
+
+  /// Ready posts of these kinds, oldest first (the order they were planned in).
+  Future<List<Post>> readyPosts({required List<PostKind> kinds, int limit = 50}) async {
+    final rows = await db.query('posts',
+        columns: ['json'], where: "status = 'ready' AND kind IN (${_kinds(kinds)})", orderBy: 'created_at, id', limit: limit);
+    return [for (final r in rows) Post.fromJson(jsonDecode(r['json'] as String) as Map)];
+  }
+
+  Future<int> countReady(List<PostKind> kinds) async {
+    final rows = await db.rawQuery("SELECT COUNT(*) AS n FROM posts WHERE status = 'ready' AND kind IN (${_kinds(kinds)})");
+    return rows.single['n'] as int;
+  }
+
+  /// Concepts that already have a post in any state but dropped (so they are not written twice).
+  Future<Set<String>> conceptsWithPosts() async {
+    final rows = await db.rawQuery("SELECT DISTINCT concept_id FROM posts WHERE status != 'dropped'");
+    return {for (final r in rows) r['concept_id'] as String};
+  }
+
+  Future<void> markPostSeen(String postId) => db.transaction((tx) async {
+        final rows = await tx.query('posts', columns: ['concept_id'], where: 'id = ?', whereArgs: [postId]);
+        if (rows.isEmpty) return;
+        await tx.update('posts', {'status': 'seen'}, where: 'id = ?', whereArgs: [postId]);
+        await tx.insert('seen_concepts', {'concept_id': rows.single['concept_id'], 'at': DateTime.now().toUtc().toIso8601String()},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      });
+
+  Future<Set<String>> seenConcepts() async =>
+      {for (final r in await db.query('seen_concepts', columns: ['concept_id'])) r['concept_id'] as String};
+
+  Future<void> linkConcepts(String a, String b) async {
+    if (a == b) return;
+    final batch = db.batch()
+      ..insert('concept_links', {'a': a, 'b': b}, conflictAlgorithm: ConflictAlgorithm.ignore)
+      ..insert('concept_links', {'a': b, 'b': a}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await batch.commit(noResult: true);
+  }
+
   /// Every book's concepts; prerequisites resolve by key within the same book, unknown ones drop.
   Future<ConceptMap> loadMap() async {
     final units = <String, List<int>>{};
@@ -199,6 +261,11 @@ class Repository {
       final target = '${c.bookId}:${r['prereq_key']}';
       if (concepts.containsKey(target) && target != id) (prereqs[id] ??= {}).add(target);
     }
-    return ConceptMap(concepts: concepts, prereqs: prereqs);
+    final links = <String, Set<String>>{};
+    for (final r in await db.query('concept_links')) {
+      final a = r['a'] as String, b = r['b'] as String;
+      if (concepts.containsKey(a) && concepts.containsKey(b)) (links[a] ??= {}).add(b);
+    }
+    return ConceptMap(concepts: concepts, prereqs: prereqs, links: links);
   }
 }

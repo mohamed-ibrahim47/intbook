@@ -11,6 +11,7 @@ ConceptMap mapOf(List<Concept> cs, [Map<String, Set<String>> prereqs = const {}]
 List<String> ids(List<Concept> cs) => [for (final x in cs) x.id];
 
 void main() {
+  alsoKnownTests();
   test('prerequisites come first', () {
     final m = mapOf([c('k', 'b', 0), c('k', 'a', 5)], {
       'k:b': {'k:a'}
@@ -55,5 +56,17 @@ void main() {
       'k:a': {'k:gone'}
     });
     expect(ids(nextConcepts(m, {}, count: 1)), ['k:a']);
+  });
+}
+
+void alsoKnownTests() {
+  test('alsoKnown satisfies prerequisites without hiding the concept', () {
+    // k:b comes first in its book but needs k:a; knowing k:a (from another book) unblocks it.
+    final m = mapOf([c('k', 'a', 5), c('k', 'b', 0), c('d', 'a', 0)], {
+      'k:b': {'k:a'}
+    });
+    expect(ids(nextConcepts(m, {}, count: 2)), ['d:a', 'k:a']);
+    expect(ids(nextConcepts(m, {}, count: 2, alsoKnown: {'k:a'})), ['d:a', 'k:b']);
+    expect(ids(nextConcepts(m, {}, count: 3, alsoKnown: {'k:a'})), ['d:a', 'k:b', 'k:a']);
   });
 }
