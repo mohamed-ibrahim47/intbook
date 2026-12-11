@@ -1,0 +1,95 @@
+import 'package:intbook/app/app_state.dart';
+import 'package:intbook/app/key_store.dart';
+import 'package:intbook/app/models_config.dart';
+import 'package:intbook/app/services.dart';
+import 'package:intbook/data/repository.dart';
+import 'package:intbook/engine/feed_filler.dart';
+import 'package:intbook/engine/prompts.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// An AppState whose actions change its lists in memory and record the calls, so widget tests
+/// (which run on a fake clock) never wait on the database.
+class FakeAppState extends AppState {
+  FakeAppState(super.services, {List<FeedItem> feed = const [], List<BookRow> books = const [], bool provider = true}) {
+    this.feed = List.of(feed);
+    this.books = List.of(books);
+    hasProvider = provider;
+    quotaLine = 'Today 14 / 520 free requests';
+  }
+
+  final calls = <String>[];
+
+  @override
+  Future<void> refresh() async => calls.add('refresh');
+
+  @override
+  Future<void> fill() async => calls.add('fill');
+
+  @override
+  Future<void> markSeen(String postId) async {
+    calls.add('seen $postId');
+    feed = [
+      for (final f in feed)
+        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved, seen: true) : f
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> dismiss(String postId) async {
+    calls.add('dismiss $postId');
+    feed = [for (final f in feed) if (f.post.id != postId) f];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> pull() async => calls.add('pull');
+
+  @override
+  Future<void> toggleSave(String postId) async {
+    calls.add('save $postId');
+    feed = [
+      for (final f in feed)
+        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: !f.saved, seen: f.seen) : f
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> flag(String postId, String note) async => calls.add('flag $postId $note');
+
+  @override
+  Future<void> setPaused(String bookId, bool paused) async {
+    calls.add('pause $bookId $paused');
+    books = [
+      for (final b in books)
+        b.id == bookId
+            ? BookRow(id: b.id, title: b.title, status: b.status, paused: paused, chapters: b.chapters, mappedChapters: b.mappedChapters, concepts: b.concepts, seen: b.seen)
+            : b
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<String?> addBook(String path) async {
+    calls.add('add $path');
+    return null;
+  }
+
+  void setLastFill(FillResult r) => lastFill = r;
+}
+
+/// Real services over an in-memory database; open it in setUp (outside the fake clock).
+Future<AppServices> testServices({DateTime Function()? now}) async {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+  return AppServices(
+    repo: Repository(await openIntbookDbForTests()),
+    prompts: Prompts.fromStrings({}, {}),
+    models: const ModelsConfig(geminiCheap: 'lite', geminiWriter: 'flash', geminiDaily: {'lite': 500, 'flash': 20}),
+    keys: MemoryKeyStore(),
+    now: now,
+  );
+}
+
+Future<Database> openIntbookDbForTests() => databaseFactoryFfi.openDatabase(inMemoryDatabasePath);

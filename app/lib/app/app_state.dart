@@ -1,0 +1,231 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/post.dart';
+import '../engine/feed_filler.dart';
+import '../engine/quota.dart';
+import 'book_importer.dart';
+import 'fill_lease.dart';
+import 'services.dart';
+
+/// A ready post plus what the card shows around it.
+class FeedItem {
+  const FeedItem({required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false});
+  final bool seen;
+
+  final Post post;
+  final String bookTitle;
+  final String conceptName;
+
+  /// "p. 112–115", "p. 110" or an EPUB section label.
+  final String pages;
+  final bool saved;
+}
+
+class BookRow {
+  const BookRow({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.paused,
+    required this.chapters,
+    required this.mappedChapters,
+    required this.concepts,
+    required this.seen,
+  });
+
+  final String id;
+  final String title;
+  final String status;
+  final bool paused;
+  final int chapters;
+  final int mappedChapters;
+  final int concepts;
+  final int seen;
+}
+
+/// Why the feed is empty (each has its own message).
+enum FeedBlock { none, noProvider, noBooks, error, mapping, waiting }
+
+class AppState extends ChangeNotifier {
+  AppState(this.services);
+
+  final AppServices services;
+
+  List<FeedItem> feed = const [];
+  List<BookRow> books = const [];
+  String quotaLine = '';
+  bool hasProvider = false;
+  bool filling = false;
+  FillResult? lastFill;
+
+  Future<void> refresh() async {
+    final repo = services.repo;
+    hasProvider = await services.provider() != null;
+    final rows = await repo.books();
+    final progress = await repo.bookProgress();
+    books = [
+      for (final b in rows)
+        BookRow(
+          id: b.id,
+          title: b.title,
+          status: b.status,
+          paused: b.paused,
+          chapters: progress[b.id]?.chapters ?? 0,
+          mappedChapters: progress[b.id]?.mapped ?? 0,
+          concepts: progress[b.id]?.concepts ?? 0,
+          seen: progress[b.id]?.seen ?? 0,
+        )
+    ];
+    final active = {for (final b in rows) if (!b.paused) b.id: b.title};
+    final map = await repo.loadMap();
+    final saved = await repo.savedPostIds();
+    Future<FeedItem> item(Post p, {bool seen = false}) async => FeedItem(
+          post: p,
+          bookTitle: active[p.bookId]!,
+          conceptName: map.concepts[p.conceptId]?.name ?? '',
+          pages: await _pages(p),
+          saved: saved.contains(p.id),
+          seen: seen,
+        );
+    // Items already on screen keep their place, seen or not: a post never vanishes while it is
+    // being read. Seen ones leave on "Got it", a pull, or the next app start.
+    final status = await repo.postStatuses(feed.map((f) => f.post.id));
+    final items = <FeedItem>[];
+    for (final old in feed) {
+      final st = status[old.post.id];
+      if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
+      items.add(await item(old.post, seen: st == 'seen'));
+    }
+    final shown = {for (final i in items) i.post.id};
+    for (final p in await repo.readyPosts(kinds: feedKinds, limit: 60)) {
+      if (active.containsKey(p.bookId) && !shown.contains(p.id)) items.add(await item(p));
+    }
+    feed = items;
+    quotaLine = await _quotaLine();
+    notifyListeners();
+  }
+
+  Future<String> _pages(Post p) async {
+    final units = {for (final c in p.citations) c.unit}.toList()..sort();
+    if (units.isEmpty) return '';
+    final first = (await services.repo.unit(p.bookId, units.first))?.label ?? '';
+    final last = (await services.repo.unit(p.bookId, units.last))?.label ?? '';
+    if (first == last || !first.startsWith('p. ') || !last.startsWith('p. ')) return first;
+    return '$first–${last.substring(3)}';
+  }
+
+  Future<String> _quotaLine() async {
+    if (await services.providerName() != 'gemini') return '';
+    final window = windowKey(services.now());
+    var used = 0, limit = 0;
+    for (final e in services.models.geminiDaily.entries) {
+      used += (await services.repo.usage('gemini', e.key, window)).requests;
+      limit += e.value;
+    }
+    return 'Today $used / $limit free requests';
+  }
+
+  FeedBlock get block {
+    if (feed.isNotEmpty) return FeedBlock.none;
+    if (!hasProvider) return FeedBlock.noProvider;
+    final active = books.where((b) => !b.paused).toList();
+    if (active.isEmpty) return FeedBlock.noBooks;
+    final last = lastFill;
+    if (last != null && last.written == 0 && (last.keyRejected || last.errors.isNotEmpty)) return FeedBlock.error;
+    if (active.any((b) => b.status != 'ready')) return FeedBlock.mapping;
+    final wait = lastFill?.waitingUntil;
+    if (wait != null && wait.isAfter(services.now())) return FeedBlock.waiting;
+    return FeedBlock.none;
+  }
+
+  /// Writes ahead (maps first), then reloads. Safe to call often: overlapping calls are ignored,
+  /// in this isolate by [filling] (set before the first await) and across isolates by [FillLease].
+  /// Never throws: a failure becomes [lastFill]'s errors and the feed's error message.
+  Future<void> fill() async {
+    if (filling) return;
+    filling = true;
+    notifyListeners();
+    try {
+      final filler = await services.filler();
+      if (filler == null) {
+        hasProvider = false;
+        return;
+      }
+      final lease = FillLease(services.repo);
+      if (!await lease.acquire('ui', services.now())) return; // the background job is filling
+      try {
+        lastFill = await filler.fill();
+      } finally {
+        await lease.release('ui');
+      }
+    } on Object catch (e) {
+      lastFill = FillResult(errors: ['Unexpected error (${e.runtimeType})']);
+    } finally {
+      filling = false;
+      try {
+        await refresh();
+      } on Object {
+        notifyListeners();
+      }
+    }
+  }
+
+  /// What the reader sees when the last fill failed.
+  String get errorText {
+    final last = lastFill;
+    if (last == null) return '';
+    if (last.keyRejected) return 'Gemini refused the API key. Check it in Library › Settings.';
+    if (last.errors.isEmpty) return '';
+    final first = last.errors.first;
+    return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. Pull down to try again.';
+  }
+
+  /// Imports a book and starts building its map. Returns a message for the reader on failure.
+  Future<String?> addBook(String path) async {
+    try {
+      await services.importer().importFile(path);
+    } on ImportError catch (e) {
+      return e.message;
+    } on Object {
+      return 'This book could not be added.';
+    }
+    await refresh();
+    unawaited(fill());
+    return null;
+  }
+
+  /// "Got it": seen, and off the screen.
+  Future<void> dismiss(String postId) async {
+    await services.repo.markPostSeen(postId);
+    feed = [for (final f in feed) if (f.post.id != postId) f];
+    await refresh();
+  }
+
+  /// Pull to refresh: seen posts leave, then write ahead.
+  Future<void> pull() async {
+    feed = [for (final f in feed) if (!f.seen) f];
+    await fill();
+  }
+
+  Future<void> markSeen(String postId) async {
+    await services.repo.markPostSeen(postId);
+    await refresh();
+  }
+
+  Future<void> toggleSave(String postId) async {
+    await services.repo.toggleSaved(postId);
+    await refresh();
+  }
+
+  Future<void> flag(String postId, String note) async {
+    await services.repo.addFlag(postId, note);
+    await refresh();
+  }
+
+  Future<void> setPaused(String bookId, bool paused) async {
+    await services.repo.setPaused(bookId, paused);
+    await refresh();
+  }
+}

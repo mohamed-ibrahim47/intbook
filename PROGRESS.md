@@ -15,6 +15,13 @@
   feed-pack posts file, posts/seen/links storage, write-posts and match-books prompts, cross-book matcher,
   post writer with the quote-check gate (retry once, then drop), feed filler (maps first, ~20 posts + 5 reels
   ahead, quota pause). The WorkManager background job moved to M4 (needs the app's services).
+- 2026-12-11: M3 merged to `main` after the final review (Important findings fixed, 5 Minor deferred).
+- 2026-12-11: **M4 built** (`docs/superpowers/plans/2026-12-11-m4-shell-feed-library.md`, branch `m4-shell`):
+  theme + E3 logo, four-tab shell (Reels and Map are placeholders until M5/M6), app services + key store
+  (secure storage) + AppState, markdown-lite and diagram view, Feed screen (text/carousel cards, seen after
+  3 s at ≥60% or "Got it", save, "This is wrong" note, empty states), Library screen (pause switch, progress,
+  quota line, Add book via the file picker) with the book importer (SHA-256 id, copy into app docs, clear
+  refusals), WorkManager refill every 6 h on unmetered network while charging. Goldens in `test/ui/goldens/`.
 
 ## Decisions made while building
 
@@ -33,6 +40,10 @@
   concept, all-or-nothing through the quote check; quotes may cite only the units sent for that concept.
   Concepts linked to one seen in another book get a "What this book adds" text post, never a reel.
 - Pausing is a flag on the book, separate from its status (importing / mapping / ready).
+- App (M4): the feed shows ready text/carousel posts of unpaused books; the Gemini quota line sums all models
+  ("Today 14 / 520 free requests"); an empty feed names its reason (no key › no books › map building ›
+  quota wait). Imports extract first and store nothing on failure. The background job never reports failure,
+  so WorkManager keeps its 6 h rhythm instead of retrying.
 - Map pass: ≤60,000 characters per request (a long chapter becomes parts, units never split); one retry on
   invalid JSON; unit numbers outside the chapter are dropped.
 
@@ -44,6 +55,9 @@
   linear="no"/nav as chapters, repeated title heading merged); roman front matter far from numbered pages uses
   file numbers; feed_pack imports the import layer, map files accept unit-less concepts / duplicate ids; no caps
   on concept count or name length. (Paused-status overwrite: fixed in M3, pause is now a separate flag.)
+- M3: post createdAt follows write order, not feed order; the 60k request budget can overshoot by one concept;
+  a job with no units is still sent; a carousel that falls back to text keeps the carousel's intro body; the
+  matcher's link count includes duplicates.
 
 ## Spike findings
 

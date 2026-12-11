@@ -222,17 +222,29 @@ class Repository {
     await batch.commit(noResult: true);
   }
 
+  /// Posts of paused books neither show nor count as stock (pausing one book must not starve the rest).
+  static const _active = 'book_id NOT IN (SELECT id FROM books WHERE paused = 1)';
+
+  /// Current status of these posts (ready, seen, held, dropped); missing ids are left out.
+  Future<Map<String, String>> postStatuses(Iterable<String> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) return const {};
+    final rows = await db.query('posts',
+        columns: ['id', 'status'], where: 'id IN (${List.filled(list.length, '?').join(',')})', whereArgs: list);
+    return {for (final r in rows) r['id'] as String: r['status'] as String};
+  }
+
   String _kinds(List<PostKind> kinds) => kinds.map((k) => "'${k.name}'").join(',');
 
   /// Ready posts of these kinds, oldest first (the order they were planned in).
   Future<List<Post>> readyPosts({required List<PostKind> kinds, int limit = 50}) async {
     final rows = await db.query('posts',
-        columns: ['json'], where: "status = 'ready' AND kind IN (${_kinds(kinds)})", orderBy: 'created_at, id', limit: limit);
+        columns: ['json'], where: "status = 'ready' AND kind IN (${_kinds(kinds)}) AND $_active", orderBy: 'created_at, id', limit: limit);
     return [for (final r in rows) Post.fromJson(jsonDecode(r['json'] as String) as Map)];
   }
 
   Future<int> countReady(List<PostKind> kinds) async {
-    final rows = await db.rawQuery("SELECT COUNT(*) AS n FROM posts WHERE status = 'ready' AND kind IN (${_kinds(kinds)})");
+    final rows = await db.rawQuery("SELECT COUNT(*) AS n FROM posts WHERE status = 'ready' AND kind IN (${_kinds(kinds)}) AND $_active");
     return rows.single['n'] as int;
   }
 
@@ -249,6 +261,44 @@ class Repository {
         await tx.insert('seen_concepts', {'concept_id': rows.single['concept_id'], 'at': DateTime.now().toUtc().toIso8601String()},
             conflictAlgorithm: ConflictAlgorithm.ignore);
       });
+
+  /// Flips a post's saved mark; returns the new state.
+  Future<bool> toggleSaved(String postId) async {
+    await db.rawUpdate('UPDATE posts SET saved = 1 - saved WHERE id = ?', [postId]);
+    final rows = await db.query('posts', columns: ['saved'], where: 'id = ?', whereArgs: [postId]);
+    return rows.isNotEmpty && rows.single['saved'] == 1;
+  }
+
+  Future<Set<String>> savedPostIds() async =>
+      {for (final r in await db.query('posts', columns: ['id'], where: 'saved = 1')) r['id'] as String};
+
+  /// "⚠ This is wrong" notes; M7 regenerates flagged posts.
+  Future<void> addFlag(String postId, String note) =>
+      db.insert('flags', {'post_id': postId, 'note': note.trim(), 'at': DateTime.now().toUtc().toIso8601String()});
+
+  Future<List<String>> flags(String postId) async => [
+        for (final r in await db.query('flags', columns: ['note'], where: 'post_id = ?', whereArgs: [postId], orderBy: 'at'))
+          r['note'] as String
+      ];
+
+  /// Per book: chapters, mapped chapters, concepts, seen concepts.
+  Future<Map<String, ({int chapters, int mapped, int concepts, int seen})>> bookProgress() async {
+    final out = <String, ({int chapters, int mapped, int concepts, int seen})>{};
+    final ch = await db.rawQuery('SELECT book_id, COUNT(*) AS n, SUM(mapped) AS m FROM chapters GROUP BY book_id');
+    final co = {
+      for (final r in await db.rawQuery('SELECT book_id, COUNT(*) AS n FROM concepts GROUP BY book_id')) r['book_id']: r['n'] as int
+    };
+    final se = {
+      for (final r in await db.rawQuery(
+          'SELECT c.book_id, COUNT(*) AS n FROM seen_concepts s JOIN concepts c ON c.id = s.concept_id GROUP BY c.book_id'))
+        r['book_id']: r['n'] as int
+    };
+    for (final r in ch) {
+      final id = r['book_id'] as String;
+      out[id] = (chapters: r['n'] as int, mapped: (r['m'] as int?) ?? 0, concepts: co[id] ?? 0, seen: se[id] ?? 0);
+    }
+    return out;
+  }
 
   Future<Set<String>> seenConcepts() async =>
       {for (final r in await db.query('seen_concepts', columns: ['concept_id'])) r['concept_id'] as String};
