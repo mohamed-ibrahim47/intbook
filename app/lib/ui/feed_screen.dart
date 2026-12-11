@@ -27,7 +27,10 @@ class FeedScreen extends StatelessWidget {
       body: RefreshIndicator(
         onRefresh: state.pull,
         child: state.feed.isEmpty
-            ? ListView(children: [_Empty(state)])
+            ? ListView(children: [() {
+                final (icon, title, text) = emptyReason(state);
+                return EmptyMessage(icon: icon, title: title, text: text);
+              }()])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                 itemCount: state.feed.length,
@@ -47,24 +50,28 @@ class FeedScreen extends StatelessWidget {
   }
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty(this.state);
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (icon, title, text) = switch (state.block) {
+/// Why there is nothing to show, as (icon, title, text); the Feed and Reels tabs share it.
+(IconData, String, String) emptyReason(AppState state) => switch (state.block) {
       FeedBlock.noProvider => (Icons.key_outlined, 'No AI set up yet', 'Set up an AI key in Library › Settings, then pull down to start.'),
       FeedBlock.noBooks => (Icons.menu_book_outlined, 'Nothing to read yet', 'Add a book in Library. Posts start once its map is built.'),
+      FeedBlock.error => (Icons.error_outline, 'Something went wrong', state.errorText),
       FeedBlock.mapping => () {
           final b = state.books.firstWhere((b) => !b.paused && b.status != 'ready');
           return (Icons.hub_outlined, 'Reading your book', 'Building the map of ${b.title} (${b.mappedChapters} / ${b.chapters} chapters). Posts start when it is done.');
         }(),
-      FeedBlock.error => (Icons.error_outline, 'Something went wrong', state.errorText),
       FeedBlock.waiting => (Icons.hourglass_bottom, 'Back soon', "Today's free quota is used up. More posts after ${hhmm(state.lastFill!.waitingUntil!)}."),
       FeedBlock.none => (Icons.edit_note, 'Writing your posts', 'Pull down to fetch the next posts.'),
     };
+
+class EmptyMessage extends StatelessWidget {
+  const EmptyMessage({super.key, required this.icon, required this.title, required this.text});
+  final IconData icon;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 120, 32, 32),
       child: Column(children: [

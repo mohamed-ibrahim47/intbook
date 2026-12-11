@@ -5,29 +5,7 @@ import 'package:intbook/app/narrator.dart';
 import 'package:intbook/app/reel_player.dart';
 import 'package:intbook/core/post.dart';
 
-/// Records every call; each speak() finishes only when the test completes it (or returns false
-/// at once when [voice] is off).
-class FakeNarrator implements Narrator {
-  FakeNarrator({this.voice = true});
-  bool voice;
-  final said = <(String, String)>[];
-  final pending = <Completer<bool>>[];
-  int stops = 0;
-
-  @override
-  Future<bool> speak(String text, String language) {
-    said.add((text, language));
-    if (!voice) return Future.value(false);
-    final c = Completer<bool>();
-    pending.add(c);
-    return c.future;
-  }
-
-  void finish() => pending.removeAt(0).complete(true);
-
-  @override
-  Future<void> stop() async => stops++;
-}
+import '../support/fake_narrator.dart';
 
 ReelScene scene(String words) => ReelScene(caption: words, narration: words);
 

@@ -8,6 +8,7 @@ import 'app/services.dart';
 import 'ui/app_scope.dart';
 import 'ui/feed_screen.dart';
 import 'ui/library_screen.dart';
+import 'ui/reels_screen.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 
@@ -36,7 +37,7 @@ class IntBookApp extends StatelessWidget {
           themeMode: ThemeMode.dark, // design §5.8: dark by default; Settings (M8) adds the choice
           home: const HomeShell(tabs: [
             FeedScreen(),
-            _Soon('Reels', 'Short animated explainers arrive in the next version.'),
+            ReelsScreen(),
             _Soon('Map', 'The concept map and your learning path arrive soon.'),
             LibraryScreen(),
           ]),
@@ -44,7 +45,7 @@ class IntBookApp extends StatelessWidget {
       );
 }
 
-/// Placeholder for tabs built in later milestones (M5 Reels, M6 Map).
+/// Placeholder for tabs built in later milestones (M6 Map).
 class _Soon extends StatelessWidget {
   const _Soon(this.title, this.text);
   final String title;

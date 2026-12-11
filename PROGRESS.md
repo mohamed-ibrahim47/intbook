@@ -26,6 +26,11 @@
   re-graded and fixed: INTERNET permission in the release manifest, dark theme by default; 10 Minor deferred).
   Seen posts now stay on screen until "Got it" or a pull; one fill at a time across the app and the background
   job (a `fill_lock` lease in settings). M5 (Reels) started: `docs/superpowers/plans/2026-12-11-m5-reels.md`.
+- 2026-12-11: **M5 built** (branch `m5-reels`): Reels tab — vertical pager of full-screen reels, animated
+  diagram scenes with captions, read aloud by the phone's TTS (`en-US` / `ar`, silent on caption timing when a
+  voice is missing), mute toggle (remembered), seen at 50 % by reading time, Got it / Save / This is wrong.
+  Only the reel on screen, in the open tab, with the app in front, plays (`TabActive` + lifecycle); the feed's
+  3 s seen-timer obeys the same rule.
 
 ## Decisions made while building
 
