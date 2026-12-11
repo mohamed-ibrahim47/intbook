@@ -22,6 +22,10 @@
   3 s at ≥60% or "Got it", save, "This is wrong" note, empty states), Library screen (pause switch, progress,
   quota line, Add book via the file picker) with the book importer (SHA-256 id, copy into app docs, clear
   refusals), WorkManager refill every 6 h on unmetered network while charging. Goldens in `test/ui/goldens/`.
+- 2026-12-11: M4 merged to `main` after the final review (2 Critical + 5 Important fixed, plus two Minors
+  re-graded and fixed: INTERNET permission in the release manifest, dark theme by default; 10 Minor deferred).
+  Seen posts now stay on screen until "Got it" or a pull; one fill at a time across the app and the background
+  job (a `fill_lock` lease in settings). M5 (Reels) started: `docs/superpowers/plans/2026-12-11-m5-reels.md`.
 
 ## Decisions made while building
 
@@ -58,6 +62,13 @@
 - M3: post createdAt follows write order, not feed order; the 60k request budget can overshoot by one concept;
   a job with no units is still sent; a carousel that falls back to text keeps the carousel's intro body; the
   matcher's link count includes duplicates.
+- M4: overlapping refreshes can paint stale data; a fill asked for during a fill is dropped (a new book waits
+  for the next fill); feed seen-timers restart when items above are removed and very tall cards are never
+  auto-seen; first frame says "No AI set up yet" before loading, and a failed start leaves the splash; imports
+  read the whole file on the UI isolate and leave file_picker's cache copy; file type by extension only; the
+  same file imported twice at once can delete the first copy; long diagram chains give tiny boxes; progress
+  does not update during long fills; after release every schema change needs a version bump + onUpgrade
+  (flags table has no index/FK). Saved posts get a list in M8.
 
 ## Spike findings
 
