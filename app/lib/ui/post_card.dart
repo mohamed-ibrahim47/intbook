@@ -8,6 +8,7 @@ import '../core/post.dart';
 import 'app_scope.dart';
 import 'diagram_view.dart';
 import 'markdown_lite.dart';
+import 'shell.dart';
 
 /// Calls [onSeen] once, after the child has been at least 60 % on screen for [after] (design §5.5).
 class SeenTracker extends StatefulWidget {
@@ -22,13 +23,43 @@ class SeenTracker extends StatefulWidget {
   State<SeenTracker> createState() => _SeenTrackerState();
 }
 
-class _SeenTrackerState extends State<SeenTracker> {
+class _SeenTrackerState extends State<SeenTracker> with WidgetsBindingObserver {
   Timer? _timer;
   bool _done = false;
+  bool _visible = false;
+  bool _tabActive = true;
+  bool _resumed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final s = WidgetsBinding.instance.lifecycleState;
+    _resumed = s == null || s == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabActive = TabActive.of(context);
+    _update();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+    _update();
+  }
 
   void _changed(VisibilityInfo info) {
+    _visible = info.visibleFraction >= 0.6;
+    _update();
+  }
+
+  /// The 3 s count runs only while the card is on screen, in the open tab, with the app in front.
+  void _update() {
     if (_done || !mounted) return;
-    if (info.visibleFraction >= 0.6) {
+    if (_visible && _tabActive && _resumed) {
       _timer ??= Timer(widget.after, () {
         _done = true;
         widget.onSeen();
@@ -41,6 +72,7 @@ class _SeenTrackerState extends State<SeenTracker> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -117,11 +149,14 @@ class PostCard extends StatelessWidget {
     );
   }
 
-  Future<void> _flag(BuildContext context, String postId) async {
-    final state = AppScope.of(context);
-    final note = await showDialog<String>(context: context, builder: (_) => const _FlagDialog());
-    if (note != null && note.trim().isNotEmpty) await state.flag(postId, note.trim());
-  }
+  Future<void> _flag(BuildContext context, String postId) => showFlagDialog(context, postId);
+}
+
+/// "⚠ This is wrong": asks what is wrong and stores the note (posts and reels).
+Future<void> showFlagDialog(BuildContext context, String postId) async {
+  final state = AppScope.of(context);
+  final note = await showDialog<String>(context: context, builder: (_) => const _FlagDialog());
+  if (note != null && note.trim().isNotEmpty) await state.flag(postId, note.trim());
 }
 
 /// Owns its text controller, so it outlives the dialog's closing animation.

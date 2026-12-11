@@ -55,6 +55,8 @@ class AppState extends ChangeNotifier {
 
   List<FeedItem> feed = const [];
   List<BookRow> books = const [];
+  List<FeedItem> reels = const [];
+  bool reelsMuted = false;
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -90,19 +92,25 @@ class AppState extends ChangeNotifier {
           seen: seen,
         );
     // Items already on screen keep their place, seen or not: a post never vanishes while it is
-    // being read. Seen ones leave on "Got it", a pull, or the next app start.
-    final status = await repo.postStatuses(feed.map((f) => f.post.id));
-    final items = <FeedItem>[];
-    for (final old in feed) {
-      final st = status[old.post.id];
-      if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
-      items.add(await item(old.post, seen: st == 'seen'));
+    // being read (or a reel while it is watched). Seen ones leave on "Got it", a pull, or the next start.
+    Future<List<FeedItem>> merge(List<FeedItem> shownBefore, List<Post> ready) async {
+      final status = await repo.postStatuses(shownBefore.map((f) => f.post.id));
+      final items = <FeedItem>[];
+      for (final old in shownBefore) {
+        final st = status[old.post.id];
+        if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
+        items.add(await item(old.post, seen: st == 'seen'));
+      }
+      final shown = {for (final i in items) i.post.id};
+      for (final p in ready) {
+        if (active.containsKey(p.bookId) && !shown.contains(p.id)) items.add(await item(p));
+      }
+      return items;
     }
-    final shown = {for (final i in items) i.post.id};
-    for (final p in await repo.readyPosts(kinds: feedKinds, limit: 60)) {
-      if (active.containsKey(p.bookId) && !shown.contains(p.id)) items.add(await item(p));
-    }
-    feed = items;
+
+    feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
+    reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
+    reelsMuted = await repo.setting('reels.muted') == '1';
     quotaLine = await _quotaLine();
     notifyListeners();
   }
@@ -222,6 +230,12 @@ class AppState extends ChangeNotifier {
   Future<void> flag(String postId, String note) async {
     await services.repo.addFlag(postId, note);
     await refresh();
+  }
+
+  Future<void> setReelsMuted(bool muted) async {
+    await services.repo.setSetting('reels.muted', muted ? '1' : '0');
+    reelsMuted = muted;
+    notifyListeners();
   }
 
   Future<void> setPaused(String bookId, bool paused) async {

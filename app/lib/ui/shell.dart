@@ -1,5 +1,17 @@
 import 'package:flutter/material.dart';
 
+/// Whether the tab holding this widget is the one on screen. Screens use it to stop timers and
+/// voices when hidden (the IndexedStack keeps them alive). True when there is no shell above.
+class TabActive extends InheritedWidget {
+  const TabActive({super.key, required this.active, required super.child});
+  final bool active;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TabActive>()?.active ?? true;
+
+  @override
+  bool updateShouldNotify(TabActive old) => old.active != active;
+}
+
 /// Bottom tabs (design §5.8): Feed · Reels · Map · Library. Each tab keeps its state.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.tabs, this.initial = 0});
@@ -24,7 +36,9 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: IndexedStack(index: _index, children: widget.tabs),
+        body: IndexedStack(index: _index, children: [
+          for (var i = 0; i < widget.tabs.length; i++) TabActive(active: i == _index, child: widget.tabs[i]),
+        ]),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
