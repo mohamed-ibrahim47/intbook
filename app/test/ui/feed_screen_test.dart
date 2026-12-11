@@ -94,12 +94,12 @@ void main() {
     expect(find.text('Followers fetch the new entries.'), findsOneWidget);
   });
 
-  testWidgets('Got it marks seen', (t) async {
+  testWidgets('Got it dismisses the post', (t) async {
     final s = FakeAppState(services, feed: [item(1)]);
     await t.pumpWidget(app(s));
     await t.tap(find.text('Got it'));
     await t.pump();
-    expect(s.calls, contains('seen p1'));
+    expect(s.calls, contains('dismiss p1'));
   });
 
   testWidgets('a post on screen for 3 s is marked seen once', (t) async {

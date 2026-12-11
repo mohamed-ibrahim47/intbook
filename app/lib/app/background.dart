@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'fill_lease.dart';
 import 'services.dart';
 
 const refillTask = 'intbook.refill';
@@ -13,8 +14,14 @@ Future<bool> runRefill(Future<AppServices> Function() open) async {
     final services = await open();
     final filler = await services.filler();
     if (filler == null) return true;
-    final r = await filler.fill();
-    debugPrint('intbook refill: wrote ${r.written}, dropped ${r.dropped}, errors ${r.errors.length}');
+    final lease = FillLease(services.repo);
+    if (!await lease.acquire('background', services.now())) return true; // the app is filling
+    try {
+      final r = await filler.fill();
+      debugPrint('intbook refill: wrote ${r.written}, dropped ${r.dropped}, errors ${r.errors.length}');
+    } finally {
+      await lease.release('background');
+    }
   } on Object catch (e) {
     // Only the error type: messages from HTTP clients can echo request URLs.
     debugPrint('intbook refill failed: ${e.runtimeType}');

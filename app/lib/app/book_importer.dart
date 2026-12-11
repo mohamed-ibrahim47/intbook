@@ -55,12 +55,16 @@ class BookImporter {
     }
 
     final dest = File(p.join(booksDir.path, '$id$ext'));
-    await File(path).copy(dest.path);
     try {
+      await File(path).copy(dest.path);
       await repo.saveBook(book, filePath: dest.path);
     } on Object {
-      if (dest.existsSync()) dest.deleteSync();
-      rethrow;
+      try {
+        if (dest.existsSync()) dest.deleteSync();
+      } on FileSystemException {
+        // best effort
+      }
+      throw ImportError('This book could not be saved. Is the phone low on storage?');
     }
     return id;
   }

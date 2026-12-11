@@ -62,7 +62,12 @@ class AppServices {
     if (providerOverride != null) return providerOverride;
     switch (await providerName()) {
       case 'gemini':
-        final key = await keys.read('gemini');
+        final String? key;
+        try {
+          key = await keys.read('gemini');
+        } on Object {
+          return null; // e.g. secure storage unreadable after a backup restore
+        }
         if (key == null || key.isEmpty) return null;
         return GeminiProvider(
           apiKey: key,

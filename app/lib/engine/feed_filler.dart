@@ -17,8 +17,16 @@ const conceptsPerWrite = 4;
 /// before it is given up: dropped from planning / marked matched.
 const maxWriteFailures = 3;
 
+/// 401/403, or Gemini's 400 "API key not valid".
+bool isKeyRejection(ProviderError e) =>
+    e.status == 401 || e.status == 403 || (e.status == 400 && e.message.toLowerCase().contains('api key'));
+
 class FillResult {
-  const FillResult({this.written = 0, this.dropped = 0, this.waitingUntil, this.mappingBooks = const [], this.errors = const []});
+  const FillResult(
+      {this.written = 0, this.dropped = 0, this.waitingUntil, this.mappingBooks = const [], this.errors = const [], this.keyRejected = false});
+
+  /// The provider refused the key (wrong, revoked or restricted): only the reader can fix that.
+  final bool keyRejected;
 
   /// Feed posts (text / carousel) written in this run.
   final int written;
@@ -64,11 +72,16 @@ class FeedFiller {
 
   Future<FillResult> _fill() async {
     final errors = <String>[];
+    var keyRejected = false;
+    void failed(String what, ProviderError e) {
+      errors.add('$what$e');
+      keyRejected |= isKeyRejection(e);
+    }
     final mapping = <String>[];
     var written = 0, dropped = 0;
     DateTime? mapWait;
     FillResult result({DateTime? waitingUntil}) => FillResult(
-        written: written, dropped: dropped, waitingUntil: waitingUntil ?? mapWait, mappingBooks: mapping, errors: errors);
+        written: written, dropped: dropped, waitingUntil: waitingUntil ?? mapWait, mappingBooks: mapping, errors: errors, keyRejected: keyRejected);
 
     try {
       // 1. Maps first: a book's posts start only when its whole map is done.
@@ -84,7 +97,7 @@ class FeedFiller {
           if (!p.done) mapping.add(b.id);
         } on ProviderError catch (e) {
           mapping.add(b.id);
-          errors.add('${b.title}: $e');
+          failed('${b.title}: ', e);
         }
       }
 
@@ -96,7 +109,7 @@ class FeedFiller {
         try {
           await _matcher.match(id);
         } on ProviderError catch (e) {
-          errors.add('matching ${books.firstWhere((b) => b.id == id).title}: $e');
+          failed('matching ${books.firstWhere((b) => b.id == id).title}: ', e);
           if (!e.transient && await _failure('matchfail:$id') >= maxWriteFailures) {
             await repo.setSetting('matched:$id', 'gave up');
           }
@@ -139,7 +152,7 @@ class FeedFiller {
               await repo.markConceptDropped(id);
             }
           } on ProviderError catch (e) {
-            errors.add('writing posts: $e');
+            failed('writing posts: ', e);
             if (e.transient) continue;
             for (final j in chunk) {
               if (await _failure('writefail:${j.concept.id}') >= maxWriteFailures) {

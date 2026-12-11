@@ -222,17 +222,29 @@ class Repository {
     await batch.commit(noResult: true);
   }
 
+  /// Posts of paused books neither show nor count as stock (pausing one book must not starve the rest).
+  static const _active = 'book_id NOT IN (SELECT id FROM books WHERE paused = 1)';
+
+  /// Current status of these posts (ready, seen, held, dropped); missing ids are left out.
+  Future<Map<String, String>> postStatuses(Iterable<String> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) return const {};
+    final rows = await db.query('posts',
+        columns: ['id', 'status'], where: 'id IN (${List.filled(list.length, '?').join(',')})', whereArgs: list);
+    return {for (final r in rows) r['id'] as String: r['status'] as String};
+  }
+
   String _kinds(List<PostKind> kinds) => kinds.map((k) => "'${k.name}'").join(',');
 
   /// Ready posts of these kinds, oldest first (the order they were planned in).
   Future<List<Post>> readyPosts({required List<PostKind> kinds, int limit = 50}) async {
     final rows = await db.query('posts',
-        columns: ['json'], where: "status = 'ready' AND kind IN (${_kinds(kinds)})", orderBy: 'created_at, id', limit: limit);
+        columns: ['json'], where: "status = 'ready' AND kind IN (${_kinds(kinds)}) AND $_active", orderBy: 'created_at, id', limit: limit);
     return [for (final r in rows) Post.fromJson(jsonDecode(r['json'] as String) as Map)];
   }
 
   Future<int> countReady(List<PostKind> kinds) async {
-    final rows = await db.rawQuery("SELECT COUNT(*) AS n FROM posts WHERE status = 'ready' AND kind IN (${_kinds(kinds)})");
+    final rows = await db.rawQuery("SELECT COUNT(*) AS n FROM posts WHERE status = 'ready' AND kind IN (${_kinds(kinds)}) AND $_active");
     return rows.single['n'] as int;
   }
 

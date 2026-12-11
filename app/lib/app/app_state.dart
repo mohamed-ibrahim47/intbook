@@ -6,11 +6,13 @@ import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
+import 'fill_lease.dart';
 import 'services.dart';
 
 /// A ready post plus what the card shows around it.
 class FeedItem {
-  const FeedItem({required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false});
+  const FeedItem({required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false});
+  final bool seen;
 
   final Post post;
   final String bookTitle;
@@ -44,7 +46,7 @@ class BookRow {
 }
 
 /// Why the feed is empty (each has its own message).
-enum FeedBlock { none, noProvider, noBooks, mapping, waiting }
+enum FeedBlock { none, noProvider, noBooks, error, mapping, waiting }
 
 class AppState extends ChangeNotifier {
   AppState(this.services);
@@ -79,16 +81,26 @@ class AppState extends ChangeNotifier {
     final active = {for (final b in rows) if (!b.paused) b.id: b.title};
     final map = await repo.loadMap();
     final saved = await repo.savedPostIds();
+    Future<FeedItem> item(Post p, {bool seen = false}) async => FeedItem(
+          post: p,
+          bookTitle: active[p.bookId]!,
+          conceptName: map.concepts[p.conceptId]?.name ?? '',
+          pages: await _pages(p),
+          saved: saved.contains(p.id),
+          seen: seen,
+        );
+    // Items already on screen keep their place, seen or not: a post never vanishes while it is
+    // being read. Seen ones leave on "Got it", a pull, or the next app start.
+    final status = await repo.postStatuses(feed.map((f) => f.post.id));
     final items = <FeedItem>[];
+    for (final old in feed) {
+      final st = status[old.post.id];
+      if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
+      items.add(await item(old.post, seen: st == 'seen'));
+    }
+    final shown = {for (final i in items) i.post.id};
     for (final p in await repo.readyPosts(kinds: feedKinds, limit: 60)) {
-      if (!active.containsKey(p.bookId)) continue;
-      items.add(FeedItem(
-        post: p,
-        bookTitle: active[p.bookId]!,
-        conceptName: map.concepts[p.conceptId]?.name ?? '',
-        pages: await _pages(p),
-        saved: saved.contains(p.id),
-      ));
+      if (active.containsKey(p.bookId) && !shown.contains(p.id)) items.add(await item(p));
     }
     feed = items;
     quotaLine = await _quotaLine();
@@ -120,29 +132,54 @@ class AppState extends ChangeNotifier {
     if (!hasProvider) return FeedBlock.noProvider;
     final active = books.where((b) => !b.paused).toList();
     if (active.isEmpty) return FeedBlock.noBooks;
+    final last = lastFill;
+    if (last != null && last.written == 0 && (last.keyRejected || last.errors.isNotEmpty)) return FeedBlock.error;
     if (active.any((b) => b.status != 'ready')) return FeedBlock.mapping;
     final wait = lastFill?.waitingUntil;
     if (wait != null && wait.isAfter(services.now())) return FeedBlock.waiting;
     return FeedBlock.none;
   }
 
-  /// Writes ahead (maps first), then reloads. Safe to call often: overlapping calls are ignored.
+  /// Writes ahead (maps first), then reloads. Safe to call often: overlapping calls are ignored,
+  /// in this isolate by [filling] (set before the first await) and across isolates by [FillLease].
+  /// Never throws: a failure becomes [lastFill]'s errors and the feed's error message.
   Future<void> fill() async {
     if (filling) return;
-    final filler = await services.filler();
-    if (filler == null) {
-      hasProvider = false;
-      notifyListeners();
-      return;
-    }
     filling = true;
     notifyListeners();
     try {
-      lastFill = await filler.fill();
+      final filler = await services.filler();
+      if (filler == null) {
+        hasProvider = false;
+        return;
+      }
+      final lease = FillLease(services.repo);
+      if (!await lease.acquire('ui', services.now())) return; // the background job is filling
+      try {
+        lastFill = await filler.fill();
+      } finally {
+        await lease.release('ui');
+      }
+    } on Object catch (e) {
+      lastFill = FillResult(errors: ['Unexpected error (${e.runtimeType})']);
     } finally {
       filling = false;
-      await refresh();
+      try {
+        await refresh();
+      } on Object {
+        notifyListeners();
+      }
     }
+  }
+
+  /// What the reader sees when the last fill failed.
+  String get errorText {
+    final last = lastFill;
+    if (last == null) return '';
+    if (last.keyRejected) return 'Gemini refused the API key. Check it in Library › Settings.';
+    if (last.errors.isEmpty) return '';
+    final first = last.errors.first;
+    return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. Pull down to try again.';
   }
 
   /// Imports a book and starts building its map. Returns a message for the reader on failure.
@@ -151,10 +188,25 @@ class AppState extends ChangeNotifier {
       await services.importer().importFile(path);
     } on ImportError catch (e) {
       return e.message;
+    } on Object {
+      return 'This book could not be added.';
     }
     await refresh();
     unawaited(fill());
     return null;
+  }
+
+  /// "Got it": seen, and off the screen.
+  Future<void> dismiss(String postId) async {
+    await services.repo.markPostSeen(postId);
+    feed = [for (final f in feed) if (f.post.id != postId) f];
+    await refresh();
+  }
+
+  /// Pull to refresh: seen posts leave, then write ahead.
+  Future<void> pull() async {
+    feed = [for (final f in feed) if (!f.seen) f];
+    await fill();
   }
 
   Future<void> markSeen(String postId) async {

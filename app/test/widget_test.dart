@@ -19,4 +19,11 @@ void main() {
     }
     expect(find.text('Add book'), findsOneWidget);
   });
+
+  testWidgets('dark by default, even on a light-mode phone (review M4)', (t) async {
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await t.pumpWidget(IntBookApp(FakeAppState(services)));
+    expect(Theme.of(t.element(find.text('IntBook'))).brightness, Brightness.dark);
+  });
 }

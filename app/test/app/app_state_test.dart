@@ -88,11 +88,11 @@ void main() {
     expect(s.books.single.concepts, 2);
   });
 
-  test('markSeen removes the post from the feed and counts the concept as seen', () async {
+  test('markSeen counts the concept as seen and keeps the post on screen (review C1)', () async {
     await repo.savePosts([post('k', 'leader', [2])]);
     final s = await state();
     await s.markSeen(s.feed.single.post.id);
-    expect(s.feed, isEmpty);
+    expect(s.feed.single.seen, isTrue);
     expect(s.books.single.seen, 1);
   });
 

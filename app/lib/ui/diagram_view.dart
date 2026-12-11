@@ -55,10 +55,11 @@ class DiagramView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: height,
+    // [height] applies only where the parent leaves the height open; a bounded parent wins.
+    return LayoutBuilder(builder: (context, outer) => SizedBox(
+      height: outer.maxHeight.isFinite && outer.maxHeight < height ? outer.maxHeight : height,
       child: LayoutBuilder(builder: (context, box) {
-        final size = Size(box.maxWidth.isFinite ? box.maxWidth : 320, height);
+        final size = Size(box.maxWidth.isFinite ? box.maxWidth : 320, box.maxHeight);
         final rects = layoutDiagram(diagram, size);
         final labels = {for (final n in diagram.nodes) n.id: n.label};
         return Stack(children: [
@@ -70,7 +71,7 @@ class DiagramView extends StatelessWidget {
             ),
         ]);
       }),
-    );
+    ));
   }
 }
 

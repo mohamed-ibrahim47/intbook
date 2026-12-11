@@ -25,7 +25,7 @@ class FeedScreen extends StatelessWidget {
             : null,
       ),
       body: RefreshIndicator(
-        onRefresh: state.fill,
+        onRefresh: state.pull,
         child: state.feed.isEmpty
             ? ListView(children: [_Empty(state)])
             : ListView.separated(
@@ -61,6 +61,7 @@ class _Empty extends StatelessWidget {
           final b = state.books.firstWhere((b) => !b.paused && b.status != 'ready');
           return (Icons.hub_outlined, 'Reading your book', 'Building the map of ${b.title} (${b.mappedChapters} / ${b.chapters} chapters). Posts start when it is done.');
         }(),
+      FeedBlock.error => (Icons.error_outline, 'Something went wrong', state.errorText),
       FeedBlock.waiting => (Icons.hourglass_bottom, 'Back soon', "Today's free quota is used up. More posts after ${hhmm(state.lastFill!.waitingUntil!)}."),
       FeedBlock.none => (Icons.edit_note, 'Writing your posts', 'Pull down to fetch the next posts.'),
     };

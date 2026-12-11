@@ -33,6 +33,7 @@ class IntBookApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: intbookTheme(Brightness.light),
           darkTheme: intbookTheme(Brightness.dark),
+          themeMode: ThemeMode.dark, // design §5.8: dark by default; Settings (M8) adds the choice
           home: const HomeShell(tabs: [
             FeedScreen(),
             _Soon('Reels', 'Short animated explainers arrive in the next version.'),

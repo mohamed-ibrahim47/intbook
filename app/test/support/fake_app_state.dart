@@ -28,16 +28,29 @@ class FakeAppState extends AppState {
   @override
   Future<void> markSeen(String postId) async {
     calls.add('seen $postId');
+    feed = [
+      for (final f in feed)
+        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved, seen: true) : f
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> dismiss(String postId) async {
+    calls.add('dismiss $postId');
     feed = [for (final f in feed) if (f.post.id != postId) f];
     notifyListeners();
   }
+
+  @override
+  Future<void> pull() async => calls.add('pull');
 
   @override
   Future<void> toggleSave(String postId) async {
     calls.add('save $postId');
     feed = [
       for (final f in feed)
-        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: !f.saved) : f
+        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: !f.saved, seen: f.seen) : f
     ];
     notifyListeners();
   }

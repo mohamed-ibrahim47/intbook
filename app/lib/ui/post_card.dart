@@ -86,18 +86,25 @@ class PostCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text('📖 ${item.bookTitle}${item.pages.isEmpty ? '' : ', ${item.pages}'}',
               style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
-          Row(children: [
-            TextButton.icon(
-              onPressed: () => state.markSeen(p.id),
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text('Got it'),
-            ),
-            IconButton(
-              tooltip: 'Save',
-              onPressed: () => state.toggleSave(p.id),
-              icon: Icon(item.saved ? Icons.bookmark : Icons.bookmark_border, color: item.saved ? scheme.primary : null),
-            ),
-            const Spacer(),
+          // A Wrap, not a Row: with large text "This is wrong" moves to its own line instead of overflowing.
+          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              TextButton.icon(
+                onPressed: () => state.dismiss(p.id),
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Got it'),
+              ),
+              if (item.seen)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text('Seen', style: theme.textTheme.labelSmall!.copyWith(color: scheme.onSurfaceVariant)),
+                ),
+              IconButton(
+                tooltip: 'Save',
+                onPressed: () => state.toggleSave(p.id),
+                icon: Icon(item.saved ? Icons.bookmark : Icons.bookmark_border, color: item.saved ? scheme.primary : null),
+              ),
+            ]),
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
               onPressed: () => _flag(context, p.id),
@@ -174,7 +181,7 @@ class _CarouselState extends State<_Carousel> {
     final scheme = theme.colorScheme;
     return Column(children: [
       SizedBox(
-        height: 300,
+        height: 220 + MediaQuery.textScalerOf(context).scale(16) * 1.35 * 4 + 34,
         child: PageView(
           controller: _controller,
           onPageChanged: (i) => setState(() => _page = i),
@@ -187,7 +194,7 @@ class _CarouselState extends State<_Carousel> {
                 child: Column(children: [
                   if (s.diagram != null) Expanded(child: DiagramView(s.diagram!, height: 200)) else const Spacer(),
                   const SizedBox(height: 10),
-                  Text(s.caption, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+                  Text(s.caption, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge, maxLines: 4, overflow: TextOverflow.ellipsis),
                   if (s.diagram == null) const Spacer(),
                 ]),
               ),
