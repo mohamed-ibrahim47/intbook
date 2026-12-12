@@ -6,6 +6,8 @@ import '../core/concept_map.dart';
 import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
+import '../engine/language.dart';
+import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
@@ -77,6 +79,12 @@ class AppState extends ChangeNotifier {
   MapModel? mapModel;
   String? mapBook;
   bool reelsMuted = false;
+
+  /// History mode (design §5.4): history cards join the feed. Setting `history` = '1'.
+  bool historyMode = false;
+
+  /// Language of new posts: 'en' or 'ar' (setting `language`). Old posts are never rewritten.
+  String language = 'en';
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -119,6 +127,8 @@ class AppState extends ChangeNotifier {
       for (final old in shownBefore) {
         final st = status[old.post.id];
         if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
+        // History mode off: unseen history cards go, even on screen (the reader asked for that).
+        if (old.post.kind == PostKind.history && !historyMode && st != 'seen') continue;
         items.add(await item(old.post, seen: st == 'seen'));
       }
       final shown = {for (final i in items) i.post.id};
@@ -128,7 +138,9 @@ class AppState extends ChangeNotifier {
       return items;
     }
 
-    feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
+    historyMode = await repo.setting('history') == '1';
+    language = await postLanguage(repo);
+    feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
     await _rebuildMap(map: map, books: rows);
@@ -301,9 +313,41 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  Future<void> flag(String postId, String note) async {
+  /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.
+  /// The rewrite takes the old card's place. Returns one line for the reader.
+  Future<String> flag(String postId, String note) async {
+    // Taken before any await: a second flag while the rewrite runs saves its note only (M7 review I-3).
+    final first = _rewriting.add(postId);
     await services.repo.addFlag(postId, note);
+    if (!first) return 'Already rewriting this post. Your note is saved.';
+    try {
+      return await _rewrite(postId, note);
+    } finally {
+      _rewriting.remove(postId);
+    }
+  }
+
+  final _rewriting = <String>{};
+
+  Future<String> _rewrite(String postId, String note) async {
+    final provider = await services.provider();
+    if (provider == null) {
+      await refresh();
+      return noteSavedMessage;
+    }
+    final r = await Regenerator(provider: provider, prompts: services.prompts, repo: services.repo, now: services.now).regenerate(postId, note);
+    final made = r.post;
+    if (made != null) {
+      List<FeedItem> swap(List<FeedItem> list) => [
+            for (final f in list)
+              f.post.id == postId ? FeedItem(post: made, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved) : f
+          ];
+      feed = swap(feed);
+      reels = swap(reels);
+      checks = swap(checks);
+    }
     await refresh();
+    return r.message;
   }
 
   /// Answers a quick check: moves its Leitner box (passed when correct) and keeps the card with its result.
@@ -340,6 +384,19 @@ class AppState extends ChangeNotifier {
     mapBook = bookId;
     await _rebuildMap();
     notifyListeners();
+  }
+
+  Future<void> setLanguage(String code) async {
+    language = code == 'ar' ? 'ar' : 'en';
+    await services.repo.setSetting('language', language);
+    notifyListeners();
+  }
+
+  Future<void> setHistoryMode(bool on) async {
+    await services.repo.setSetting('history', on ? '1' : '0');
+    historyMode = on;
+    await refresh();
+    if (on) unawaited(fill());
   }
 
   Future<void> setReelsMuted(bool muted) async {

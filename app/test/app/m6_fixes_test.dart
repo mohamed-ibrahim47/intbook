@@ -111,11 +111,17 @@ void main() {
           prereqs: {for (var i = 0; i < 2000; i++) ids[i]: {ids[(i + 1) % 2000]}});
       MapModel build() => MapModel.build(map: map, seen: const {}, passed: const {}, chapterOf: const {}, chapterTitles: const {});
       build(); // warm the JIT: the first call measures compilation, not the layout
-      final sw = Stopwatch()..start();
-      final m = build();
-      sw.stop();
+      // Best of three: the full suite runs files in parallel, so one sample is noisy. The old
+      // round-based loop took ~360 ms at best here; the topological pass ~40 ms.
+      var best = 1 << 30;
+      late MapModel m;
+      for (var i = 0; i < 3; i++) {
+        final sw = Stopwatch()..start();
+        m = build();
+        if (sw.elapsedMilliseconds < best) best = sw.elapsedMilliseconds;
+      }
       expect(m.nodes, hasLength(2000));
-      expect(sw.elapsedMilliseconds, lessThan(100));
+      expect(best, lessThan(150));
     });
 
     test('refresh reuses the map model when nothing it shows changed', () async {

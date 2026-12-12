@@ -80,6 +80,13 @@ class FakeAppState extends AppState {
   }
 
   @override
+  Future<void> setHistoryMode(bool on) async {
+    calls.add('history $on');
+    historyMode = on;
+    notifyListeners();
+  }
+
+  @override
   Future<void> setReelsMuted(bool muted) async {
     calls.add('mute $muted');
     reelsMuted = muted;
@@ -97,7 +104,10 @@ class FakeAppState extends AppState {
   }
 
   @override
-  Future<void> flag(String postId, String note) async => calls.add('flag $postId $note');
+  Future<String> flag(String postId, String note) async {
+    calls.add('flag $postId $note');
+    return 'Rewritten from the book.';
+  }
 
   @override
   Future<void> setPaused(String bookId, bool paused) async {

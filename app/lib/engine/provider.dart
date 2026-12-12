@@ -2,6 +2,10 @@
 /// Claude Code mode's feed packs. Every answer is JSON matching the request's schema.
 library;
 
+import '../core/post.dart' show WebSource;
+
+export '../core/post.dart' show WebSource;
+
 enum ModelTier { cheap, writer }
 
 class AiRequest {
@@ -11,6 +15,7 @@ class AiRequest {
     required this.user,
     required this.schema,
     required this.tier,
+    this.webSearch = false,
   });
 
   /// Prompt name in engine/prompts, e.g. 'map_chapter'.
@@ -19,15 +24,39 @@ class AiRequest {
   final String user;
   final Map<String, Object?> schema;
   final ModelTier tier;
+
+  /// Ground the answer in a web search (history posts). The provider may fall back to an
+  /// ungrounded answer; then [AiResponse.sources] is empty.
+  final bool webSearch;
 }
 
+
+
 class AiResponse {
-  const AiResponse({required this.json, required this.model, required this.inputTokens, required this.outputTokens});
+  const AiResponse({
+    required this.json,
+    required this.model,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.sources = const [],
+    this.spans = const [],
+  });
 
   final String json;
   final String model;
   final int inputTokens;
   final int outputTokens;
+  final List<WebSource> sources;
+
+  /// Which parts of the answer text each source supports (grounded answers).
+  final List<GroundedSpan> spans;
+}
+
+/// A piece of a grounded answer and the web pages behind it.
+class GroundedSpan {
+  const GroundedSpan({required this.text, required this.sources});
+  final String text;
+  final List<WebSource> sources;
 }
 
 abstract class AiProvider {

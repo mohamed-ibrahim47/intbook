@@ -19,7 +19,7 @@ class QuizCard extends StatelessWidget {
     final picked = item.answered;
     final correct = picked == quiz.answer;
     const good = Color(0xFF2EB67D), bad = Color(0xFFE5484D);
-    return Card(
+    final card = Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.primary.withValues(alpha: 0.6))),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -69,5 +69,6 @@ class QuizCard extends StatelessWidget {
         ]),
       ),
     );
+    return Directionality(textDirection: item.post.language == 'ar' ? TextDirection.rtl : TextDirection.ltr, child: card);
   }
 }

@@ -133,6 +133,7 @@ void main() {
     await t.tap(find.text('Send'));
     await t.pumpAndSettle();
     expect(s.calls, contains('flag p1 wrong page'));
+    expect(find.text('Rewritten from the book.'), findsOneWidget); // the result, in a snackbar
   });
 
   testWidgets('adds posts carry the badge', (t) async {
