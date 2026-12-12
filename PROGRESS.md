@@ -87,6 +87,9 @@
 - **DB upgrades (M11):** `intbookDbVersion` is 1 at release. To change the schema: bump it, add the step
   to `intbookMigrations` in `app/lib/data/database.dart` under the new number, and update `onCreate`.
   A library from a newer app is refused, never wiped.
+
+## Decisions made while building
+
 - Chapters come from outline entries that look like chapters (`Chapter 5`, `5. Title`, `Appendix A`), not
   from outline depth; pages before the first chapter are "Front matter".
 - Printed page numbers are read from the running footer/header; if under half the pages have one, the whole
