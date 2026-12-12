@@ -53,6 +53,21 @@
   supports, history concepts given up after 3 misses, one rewrite per post at a time, bookmark moves to the
   rewrite, a grounded per-day 429 no longer uses up the writer model; 11 Minor deferred). M8 next:
   `docs/superpowers/plans/2026-12-12-m8-onboarding-settings-export.md`.
+- 2026-12-12: **M8 built** (branch `m8-onboarding-settings`): first-run onboarding (welcome → AI choice with
+  Gemini preselected, Claude options "Coming in a later version" → key: open AI Studio, Paste key, zero-token
+  check, privacy notice → first book → language + history mode → Start reading); Settings from Library (key
+  saved/remove, language, history mode, theme System/Dark/Light, export/import); Saved list from the feed's
+  bookmark icon; export/import as one zip (manifest + every table's rows as JSON + book files, never keys;
+  everything checked before anything changes).
+- **Known limit (M8 review I-1):** export/import hold the whole archive in memory (zipping runs on a
+  background isolate with a progress dialog, so the screen keeps drawing). A library of several 30 MB
+  PDFs could run out of memory on a small phone; streaming to a temp file is the fix if that shows up.
+- M8 review deferred minors: import wipes a live `fill_lock` (UI fill and background job could overlap
+  once); a same-named book file is overwritten and not restored on rollback; a kill mid-import leaves
+  orphan files; no size cap on archive entries; a throwing first refresh leaves a blank screen;
+  `replacePost` doesn't copy `saved_at`; Saved reloads on every notify; the whole MaterialApp rebuilds
+  on every notify; key Remove has no confirm; a secure-storage write error leaves "Checking…"; archive
+  schemaVersion isn't tied to the DB version; the export-during-fill test uses one connection.
 - **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
   installed). Add a version bump + migrations before any APK reaches a phone.
 
@@ -110,7 +125,7 @@
   time; a rewrite uses today's language, not the post's; an "adds" rewrite may use an unseen twin; "Rewriting…"
   shown for history cards; link opening has no guard; `newer.url` not checked against sources; grounding links
   are Google redirect URLs (check display terms before release); `extractJson` vs braces in prose; small RTL
-  leftovers. **Before M11:** remove the committed `app/test/ui/failures/*.png` and git-ignore that folder.
+  leftovers. (The committed `app/test/ui/failures/*.png` were untracked and git-ignored in M8.)
 
 ## Spike findings
 

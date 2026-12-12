@@ -7,10 +7,12 @@ import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/language.dart';
+import '../engine/provider.dart';
 import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
+import 'library_archive.dart';
 import 'services.dart';
 
 /// A ready post plus what the card shows around it.
@@ -56,6 +58,19 @@ class BookRow {
 /// Why the feed is empty (each has its own message).
 enum FeedBlock { none, noProvider, noBooks, error, mapping, waiting }
 
+/// A pasted key without the spaces, quotes and line breaks copying tends to add.
+String cleanKey(String raw) => raw.replaceAll(RegExp('[\\s"\'`]'), '');
+
+class KeyResult {
+  const KeyResult({required this.ok, required this.message});
+  final bool ok;
+  final String message;
+}
+
+/// Design §5.8: dark by default; light swaps it; system follows the phone.
+enum ThemeChoice { system, dark, light }
+
+
 class AppState extends ChangeNotifier {
   AppState(this.services);
 
@@ -85,6 +100,11 @@ class AppState extends ChangeNotifier {
 
   /// Language of new posts: 'en' or 'ar' (setting `language`). Old posts are never rewritten.
   String language = 'en';
+
+  ThemeChoice themeChoice = ThemeChoice.dark;
+
+  /// First-run flow finished (setting `onboarded` = '1'); null until the first refresh.
+  bool? onboarded;
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -140,6 +160,9 @@ class AppState extends ChangeNotifier {
 
     historyMode = await repo.setting('history') == '1';
     language = await postLanguage(repo);
+    onboarded = await repo.setting('onboarded') == '1';
+    final theme = await repo.setting('theme');
+    themeChoice = ThemeChoice.values.where((t) => t.name == theme).firstOrNull ?? ThemeChoice.dark;
     feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
@@ -309,8 +332,30 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleSave(String postId) async {
-    await services.repo.toggleSaved(postId);
+    await services.repo.toggleSaved(postId, at: services.now());
     await refresh();
+  }
+
+  /// The Saved list (paused books included: a bookmark is the reader's own).
+  Future<List<FeedItem>> savedItems() async {
+    final repo = services.repo;
+    final titles = {for (final b in await repo.books()) b.id: b.title};
+    final map = await repo.loadMap();
+    final statuses = <String, String>{};
+    final posts = await repo.savedPosts();
+    statuses.addAll(await repo.postStatuses(posts.map((p) => p.id)));
+    return [
+      for (final p in posts)
+        if (titles.containsKey(p.bookId))
+          FeedItem(
+            post: p,
+            bookTitle: titles[p.bookId]!,
+            conceptName: map.concepts[p.conceptId]?.name ?? '',
+            pages: await _pages(p),
+            saved: true,
+            seen: statuses[p.id] == 'seen',
+          )
+    ];
   }
 
   /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.
@@ -383,6 +428,71 @@ class AppState extends ChangeNotifier {
   Future<void> setMapBook(String? bookId) async {
     mapBook = bookId;
     await _rebuildMap();
+    notifyListeners();
+  }
+
+  /// Checks [raw] with a zero-token call and saves it only when the provider accepts it.
+  Future<KeyResult> saveKey(String provider, String raw) async {
+    final key = cleanKey(raw);
+    if (key.isEmpty) return const KeyResult(ok: false, message: 'Paste your key first.');
+    final bool accepted;
+    try {
+      accepted = await services.geminiFor(key).validateKey();
+    } on ProviderError catch (e) {
+      return KeyResult(
+          ok: false,
+          message: e.transient
+              ? "Couldn't reach Google. Check the connection and try again."
+              : 'Google could not check the key right now. Try again in a minute.');
+    }
+    if (!accepted) return const KeyResult(ok: false, message: 'Google did not accept this key. Copy it again from AI Studio.');
+    await services.keys.write(provider, key);
+    await services.repo.setSetting('provider', provider);
+    await refresh();
+    unawaited(fill());
+    return const KeyResult(ok: true, message: 'Key saved.');
+  }
+
+  Future<void> removeKey(String provider) async {
+    await services.keys.write(provider, null);
+    await refresh();
+  }
+
+  /// The library as one archive (no keys).
+  Future<Uint8List> exportBytes() => exportArchive(services.repo, now: services.now());
+
+  /// Replaces the library with an archive's; returns one line for the reader.
+  Future<String> importBytes(List<int> bytes) async {
+    var stopped = false;
+    try {
+      await importArchive(services.repo, services.booksDir, bytes);
+    } on ArchiveError catch (e) {
+      return e.message; // nothing changed
+    } on Object {
+      stopped = true; // unexpected: the library may have changed, so reload below either way
+    }
+    // Nothing on screen belongs to the old library any more.
+    feed = [];
+    reels = [];
+    checks = [];
+    _answers.clear();
+    _loadChecks = true;
+    _mapKey = null;
+    mapBook = null;
+    await refresh();
+    unawaited(fill());
+    return stopped ? "The import didn't finish. Check your library." : 'Library imported.';
+  }
+
+  Future<void> finishOnboarding() async {
+    await services.repo.setSetting('onboarded', '1');
+    onboarded = true;
+    notifyListeners();
+  }
+
+  Future<void> setTheme(ThemeChoice choice) async {
+    themeChoice = choice;
+    await services.repo.setSetting('theme', choice.name);
     notifyListeners();
   }
 

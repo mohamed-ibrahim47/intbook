@@ -1,0 +1,54 @@
+# M9 Claude Code Mode Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** People with a Claude plan let their own Claude Code write the feed: the app signs in to GitHub with the device flow, creates a private `intbook-library` repo from `library-template/`, pushes each book's extracted page text and the reader's state, and pulls the feed packs Claude Code commits (on `main` or any `claude/...` branch), quote-checking every post before it shows.
+
+**Architecture:** `library-template/` (repo root) holds the `/intbook` skill, a repo `CLAUDE.md` and a copy of `engine/`; `tool/sync_engine.dart` also copies engine into it and bundles the template as app assets. `app/lib/sync/github.dart` is a small GitHub REST client (device flow, create repo, one-commit multi-file push via the Git Data API, branches, trees, blobs). `app/lib/sync/library_sync.dart` pushes `books/<id>/pages.jsonl` + `state/*.json` and pulls `books/<id>/map.json` + `feed/*.json`. In this mode `AppState.fill()` runs a sync instead of the in-app writer.
+
+**Tech Stack:** Dart, http, sqflite, existing feed-pack parsers (`mapFileFromJson`, `postsFileFromJson`) and `checkQuote`.
+
+**Spec:** `docs/design.md` §5.2 Claude Code mode (device flow, no password or client secret in the app, the repo registers a GitHub OAuth App for its client id; private `intbook-library` from the template; books added only in the app; app uploads extracted page text `books/<bookId>/pages.jsonl`, never the PDF/EPUB; "Open Claude Code" with `/intbook next` ready to copy; Claude Code writes the next feed pack into `feed/` and commits; app pulls on open / pull-to-refresh; two-way sync: `state/progress.json`, `state/flags.json`, `state/settings.json`; the app still quote-checks every imported post; onboarding says the extracted text lives in the private repo), §5.6 feed pack format, §5.7 library-template, §6 risk 3 (`claude/...` branches).
+
+## Global Constraints
+
+- The GitHub token lives only in the KeyStore (`github`), never logged, never exported; scope `repo`.
+- The OAuth App client id is a public value set in `app/lib/sync/github_config.dart`; empty → the Claude Code choice says "Needs setup at release" and stays disabled. **Registering the OAuth App is a user step (their GitHub account): stop and ask before release.**
+- Never upload the original PDF/EPUB; only `pages.jsonl` lines `{"unit":N,"chapter":C,"label":"p. 12","text":"…"}`.
+- Feed packs are read from `main` and every branch named `claude/*`; each file blob is imported once (sha remembered in settings `cc:imported`).
+- Every imported post passes the same quote check as in-app posts; failures go to `state/flags.json` as `{"postId","conceptId","reason":"quote"}` for the next run.
+- `app/lib/core/` never imports Flutter.
+
+## Review Focus
+
+- **Device flow `slow_down` / `expired_token` / `access_denied`**: polling backs off by 5 s on slow_down; expired or denied ends with a readable message and no token stored. Task 2 test.
+- **A feed pack that is not valid JSON or has a newer schemaVersion**: skipped with one error line; other packs still import; it is not retried forever (sha remembered). Task 3 test.
+- **The same pack on `main` and on a `claude/...` branch**: imported once (same post ids are idempotent). Task 3 test.
+- **Token revoked (401) during sync**: sync stops, token kept off, the Library card says "Sign in to GitHub again". Task 4 test.
+- **A big book's pages.jsonl (several MB)**: pushed as one blob via the Git Data API, not the 1 MB-limited contents read path. Task 2/3 test with a 3 MB file body size check.
+
+---
+
+### Task 1: library-template and the /intbook skill
+
+**Files:** Create `library-template/CLAUDE.md` (what the repo is; files: `books/<id>/pages.jsonl` input, `books/<id>/map.json` + `feed/<batchId>.json` output; `state/*.json` input; never edit `books/*/pages.jsonl`), `library-template/.claude/skills/intbook/SKILL.md` (frontmatter name/description; commands `/intbook next` = for each book without `map.json` build it chapter by chapter with `engine/prompts/map_chapter.md`, then match books (`match_books.md`), then write the next batch: concepts in prerequisite order not yet in any feed pack or `state/progress.json`, ~20 posts (text/carousel + quiz + a reel for every fourth), using `write_posts.md` with the exact unit text, history cards when `state/settings.json` has history on, rewrite posts listed in `state/flags.json`, write `feed/<UTC timestamp>.json` matching `engine/schemas/feed_pack.json`, commit and push; `/intbook map` = maps only; rules: quotes verbatim from pages.jsonl, language from settings), `library-template/books/.gitkeep`, `library-template/feed/.gitkeep`, `library-template/state/.gitkeep`, `engine/schemas/feed_pack.json` (the posts file shape of `postsFileToJson`). Modify `app/tool/sync_engine.dart` (also copy `engine/` → `library-template/engine/`, and `library-template/` → `app/assets/library-template/`), `app/pubspec.yaml` (assets), `app/test/engine_sync_test.dart` (template copy is in sync). Tests `app/test/sync/template_test.dart`.
+- [ ] Tests: every template file is bundled; SKILL.md names both commands and every engine prompt it uses exists; `engine/schemas/feed_pack.json` accepts `postsFileToJson` output for each post kind (shape check: required keys); template engine copy equals `engine/`.
+- [ ] FAIL → implement → PASS; gate; commit `feat: library template and intbook skill`.
+
+### Task 2: GitHub client
+
+**Files:** Create `app/lib/sync/github_config.dart` (`const githubClientId = ''`; `const libraryRepoName = 'intbook-library'`), `app/lib/sync/github.dart`: `DeviceCode {deviceCode, userCode, verificationUri, interval, expiresIn}`; `Future<DeviceCode> startDeviceFlow(String clientId)` (POST `https://github.com/login/device/code`, `scope=repo`, Accept json); `Future<String> pollDeviceFlow(String clientId, DeviceCode c, {Future<void> Function(Duration) wait})` (POST `https://github.com/login/oauth/access_token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`; `authorization_pending` → wait interval; `slow_down` → interval + 5 s; `expired_token`/`access_denied` → `GitHubError` with "The code expired. Start again." / "Sign-in was cancelled on GitHub."); `class GitHubRepo(token, owner, name, {http.Client?})` with `static Future<String> viewer(token)`, `Future<void> createPrivate()` (POST `/user/repos` `{name, private:true, auto_init:true}`; 422 "name already exists" → use it), `Future<String> commitFiles(Map<String, List<int>> files, String message, {String branch = 'main'})` (blobs base64 → tree with base_tree → commit with parent → PATCH ref), `Future<List<String>> branches()`, `Future<Map<String, String>> tree(String branch)` (path → blob sha, recursive), `Future<List<int>> blob(String sha)`; 401 → `GitHubError(unauthorized: true)`; headers `Authorization: Bearer`, `X-GitHub-Api-Version: 2022-11-28`; token never in messages. Tests `app/test/sync/github_test.dart` (MockClient).
+- [ ] Tests: device flow happy path + slow_down back-off + expired + denied; createPrivate (new / already exists); commitFiles makes blob→tree→commit→ref calls in order with base64 content and returns the commit sha, a 3 MB file goes as one blob; tree/blob decode; 401 → unauthorized; no request URL or error text contains the token.
+- [ ] FAIL → implement → PASS; gate; commit `feat(sync): github client`.
+
+### Task 3: Library sync
+
+**Files:** Create `app/lib/sync/library_sync.dart`: `class LibrarySync(repo: Repository, gh: GitHubRepo)`; `Future<SyncResult> push()` (per book without setting `cc:pushed:<id>`: `books/<id>/pages.jsonl` from units; always `state/progress.json` `{"seen":[ids],"passed":[ids],"quiz":[{concept,box,due}]}`, `state/flags.json` (flags + quote failures), `state/settings.json` `{"language","history","paused":[ids]}`; one commit; marks pushed books); `Future<SyncResult> pull()` (branches `main` + `claude/*`; for each tree: `books/<id>/map.json` not yet imported → `mapFileFromJson` → `repo.saveImportedMap`; `feed/*.json` not yet imported → `postsFileFromJson` → per post `checkQuote` on its citations (history posts: no citations needed) → `savePosts` passing ones, failures recorded for flags; remember blob shas in `cc:imported`); `SyncResult {imported, rejected, errors}`. Modify `app/lib/data/repository.dart` (`saveImportedMap(String bookId, ConceptMap map)` writing concepts/units/prereqs and status `ready`). Tests `app/test/sync/library_sync_test.dart` (fake GitHubRepo).
+- [ ] Tests: push sends pages.jsonl once per book (never the book file) + the three state files with seen/passed/settings; pull imports a map and a feed pack, rejects a post whose quote is not in the page and lists it in the next flags.json; a broken pack and a schemaVersion 2 pack are skipped with errors and not retried; the same pack on main and `claude/x` imports once; posts appear as ready feed posts.
+- [ ] FAIL → implement → PASS; gate; commit `feat(sync): push pages and state, pull feed packs`.
+
+### Task 4: Claude Code mode in the app
+
+**Files:** Create `app/lib/ui/github_setup.dart` (sign in: shows the user code large, "Copy code" + "Open GitHub" (verification uri), waits; then "Creating your private library…"; then done card with the privacy line "Your books' extracted text is stored in your private GitHub repo intbook-library." and "Open Claude Code" (opens `https://claude.ai/code`) + `/intbook next` copy button). Modify `app/lib/app/app_state.dart` (`useClaudeCode()` flow methods: `startGitHubSignIn()`, `finishGitHubSignIn()` storing token + owner + creating repo + setting `provider`=`claude_code`; `fill()` in this mode → `LibrarySync.push()` then `pull()`; `ccStatus` line; 401 → token removed, status "Sign in to GitHub again"), `app/lib/app/services.dart` (`librarySync()`), `app/lib/ui/settings_screen.dart` + `onboarding.dart` (My Claude Code selectable when `githubClientId` is set, else "Needs setup at release"), `app/lib/ui/library_screen.dart` (provider card in this mode: repo name, last sync, "Open Claude Code" + copy `/intbook next`), `app/lib/ui/feed_screen.dart` (`emptyReason` for this mode: "Run /intbook next in Claude Code, then pull to refresh"). Tests `app/test/app/claude_code_mode_test.dart`, `app/test/ui/github_setup_test.dart` (+ golden).
+- [ ] Tests: sign-in success stores token in KeyStore (not settings), creates repo, switches provider and runs a sync; fill in this mode calls push then pull (no Gemini calls); 401 clears token and sets the status; settings/onboarding show the option disabled with an empty client id and enabled with one; setup screen shows the code and the privacy line; feed empty state text; golden.
+- [ ] FAIL → implement → PASS; gate; PROGRESS; commit `feat: claude code mode`.

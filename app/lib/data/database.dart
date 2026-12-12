@@ -40,7 +40,7 @@ Future<Database> openIntbookDb(String path) => openDatabase(
         b.execute('''CREATE TABLE posts(
           id TEXT PRIMARY KEY, concept_id TEXT NOT NULL, book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
           kind TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('ready','seen','held','dropped','flagged')),
-          json TEXT NOT NULL, created_at TEXT NOT NULL, saved INTEGER NOT NULL DEFAULT 0)''');
+          json TEXT NOT NULL, created_at TEXT NOT NULL, saved INTEGER NOT NULL DEFAULT 0, saved_at TEXT)''');
         b.execute('CREATE TABLE flags(post_id TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL)');
         b.execute('CREATE INDEX posts_status ON posts(status, kind, created_at)');
         b.execute('CREATE TABLE seen_concepts(concept_id TEXT PRIMARY KEY, at TEXT NOT NULL)');

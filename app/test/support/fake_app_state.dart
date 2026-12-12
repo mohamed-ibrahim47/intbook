@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:intbook/app/app_state.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/models_config.dart';
@@ -17,7 +19,9 @@ class FakeAppState extends AppState {
       List<FeedItem> checks = const [],
       List<BookRow> books = const [],
       MapModel? map,
-      bool provider = true}) {
+      bool provider = true,
+      bool onboarded = true}) {
+    this.onboarded = onboarded;
     mapModel = map;
     this.feed = List.of(feed);
     this.checks = List.of(checks);
@@ -76,6 +80,54 @@ class FakeAppState extends AppState {
   Future<void> dismissCheck(String postId) async {
     calls.add('dismiss-check $postId');
     checks = [for (final c in checks) if (c.post.id != postId) c];
+    notifyListeners();
+  }
+
+  @override
+  Future<KeyResult> saveKey(String provider, String raw) async {
+    calls.add('key $provider ${cleanKey(raw)}');
+    hasProvider = true;
+    notifyListeners();
+    return const KeyResult(ok: true, message: 'Key saved.');
+  }
+
+  @override
+  Future<void> removeKey(String provider) async {
+    calls.add('remove key $provider');
+    hasProvider = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setTheme(ThemeChoice choice) async {
+    calls.add('theme ${choice.name}');
+    themeChoice = choice;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setLanguage(String code) async {
+    calls.add('language $code');
+    language = code;
+    notifyListeners();
+  }
+
+  @override
+  Future<Uint8List> exportBytes() async {
+    calls.add('export');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<String> importBytes(List<int> bytes) async {
+    calls.add('import ${bytes.length}');
+    return 'Library imported.';
+  }
+
+  @override
+  Future<void> finishOnboarding() async {
+    calls.add('onboarded');
+    onboarded = true;
     notifyListeners();
   }
 
