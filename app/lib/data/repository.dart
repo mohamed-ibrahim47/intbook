@@ -392,6 +392,26 @@ class Repository {
     return out;
   }
 
+  /// A book's concept map from a feed pack (Claude Code mode): replaces the book's concepts, marks every
+  /// chapter mapped and the book ready.
+  Future<void> saveImportedMap(String bookId, ConceptMap map) => db.transaction((tx) async {
+        await tx.delete('concepts', where: 'book_id = ?', whereArgs: [bookId]);
+        final batch = tx.batch();
+        for (final c in map.concepts.values.where((c) => c.bookId == bookId)) {
+          batch.insert('concepts', {'id': c.id, 'book_id': bookId, 'key': c.key, 'name': c.name, 'summary': c.summary});
+          for (final u in c.units.toSet()) {
+            batch.insert('concept_units', {'concept_id': c.id, 'unit': u});
+          }
+          for (final pre in map.prereqsOf(c.id)) {
+            batch.insert('concept_prereq_names', {'concept_id': c.id, 'prereq_key': pre.substring(bookId.length + 1)},
+                conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+        batch.update('chapters', {'mapped': 1}, where: 'book_id = ?', whereArgs: [bookId]);
+        batch.update('books', {'status': 'ready'}, where: 'id = ?', whereArgs: [bookId]);
+        await batch.commit(noResult: true);
+      });
+
   Future<Set<String>> seenConcepts() async =>
       {for (final r in await db.query('seen_concepts', columns: ['concept_id'])) r['concept_id'] as String};
 

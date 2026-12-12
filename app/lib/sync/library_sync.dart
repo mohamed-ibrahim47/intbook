@@ -1,0 +1,214 @@
+import 'dart:convert';
+
+import '../core/feed_pack.dart';
+import '../core/post.dart';
+import '../core/quote_check.dart';
+import '../core/text_unit.dart';
+import '../data/repository.dart';
+import '../engine/language.dart';
+import 'github.dart';
+
+/// What one push or pull did.
+class SyncResult {
+  const SyncResult({this.pushedBooks = 0, this.maps = 0, this.imported = 0, this.rejected = 0, this.errors = const []});
+  final int pushedBooks;
+
+  /// Concept maps and posts that came in, and posts refused by the quote check.
+  final int maps;
+  final int imported;
+  final int rejected;
+
+  /// One readable line per file that could not be used.
+  final List<String> errors;
+}
+
+/// Two-way sync with the reader's private `intbook-library` repo (design §5.2, Claude Code mode).
+///
+/// Push: each book's extracted text once (`books/<id>/book.json` + `pages.jsonl`, never the PDF/EPUB),
+/// and `state/*.json` whenever it changed. Pull: `books/<id>/map.json` and `feed/*.json` from `main` and
+/// every `claude/*` branch, each file once (remembered by blob sha), every post quote-checked.
+class LibrarySync {
+  LibrarySync({required this.repo, required this.remote});
+
+  final Repository repo;
+  final GitHubRepo remote;
+
+  static const _imported = 'cc:imported';
+  static const _rejected = 'cc:rejected';
+  static const _state = 'cc:state';
+
+  Future<SyncResult> push() async {
+    final files = <String, List<int>>{};
+    final newBooks = <String>[];
+    for (final b in await repo.books()) {
+      if (await repo.setting('cc:pushed:${b.id}') != null) continue;
+      final chapters = await repo.chapters(b.id);
+      final units = await repo.units(b.id, from: 0, to: 1 << 30);
+      if (units.isEmpty) continue; // still importing
+      files['books/${b.id}/book.json'] = utf8.encode(jsonEncode({'bookId': b.id, 'title': b.title, 'chapters': [for (final c in chapters) c.toJson()]}));
+      files['books/${b.id}/pages.jsonl'] = utf8.encode([
+        for (final u in units) jsonEncode({'unit': u.index, 'chapter': u.chapter, 'label': u.label, 'text': u.text})
+      ].join('\n'));
+      newBooks.add(b.id);
+    }
+
+    final state = await _stateFiles();
+    final stateText = jsonEncode(state);
+    if (newBooks.isEmpty && await repo.setting(_state) == stateText) return const SyncResult();
+    for (final e in state.entries) {
+      files[e.key] = utf8.encode(const JsonEncoder.withIndent('  ').convert(e.value));
+    }
+    await remote.commitFiles(files, newBooks.isEmpty ? 'app: progress' : 'app: add ${newBooks.join(', ')}');
+    for (final id in newBooks) {
+      await repo.setSetting('cc:pushed:$id', '1');
+    }
+    await repo.setSetting(_state, stateText);
+    return SyncResult(pushedBooks: newBooks.length);
+  }
+
+  Future<Map<String, Object?>> _stateFiles() async {
+    final quiz = await repo.db.query('quiz_state', orderBy: 'concept_id');
+    final flags = await repo.db.rawQuery(
+        "SELECT f.post_id, f.note, p.concept_id FROM flags f JOIN posts p ON p.id = f.post_id WHERE p.status IN ('ready','seen','held') ORDER BY f.at");
+    return {
+      'state/progress.json': {
+        'seen': (await repo.seenConcepts()).toList()..sort(),
+        'passed': (await repo.passedConcepts()).toList()..sort(),
+        'written': (await repo.conceptsWithPosts()).toList()..sort(),
+        'quiz': [for (final q in quiz) {'concept': q['concept_id'], 'box': q['box'], 'due': q['due']}],
+      },
+      'state/settings.json': {
+        'language': await postLanguage(repo),
+        'history': await repo.setting('history') == '1',
+        'paused': [for (final b in await repo.books()) if (b.paused) b.id]..sort(),
+      },
+      'state/flags.json': {
+        'flags': [for (final f in flags) {'postId': f['post_id'], 'conceptId': f['concept_id'], 'note': f['note']}],
+        'rejected': await _rejectedList(),
+      },
+    };
+  }
+
+  Future<List<Map<String, Object?>>> _rejectedList() async {
+    final raw = await repo.setting(_rejected);
+    return raw == null ? [] : [for (final r in jsonDecode(raw) as List) (r as Map).cast<String, Object?>()];
+  }
+
+  Future<SyncResult> pull() async {
+    final imported = {...?(await _jsonSetting(_imported) as List?)?.cast<String>()};
+    final heads = await remote.branchHeads();
+    final maps = <String, String>{}, feeds = <String, String>{}; // blob sha → path
+    final seenHeads = <String, String>{};
+    for (final e in heads.entries) {
+      if (e.key != 'main' && !e.key.startsWith('claude/')) continue;
+      if (await repo.setting('cc:head:${e.key}') == e.value) continue;
+      for (final f in (await remote.tree(e.value)).entries) {
+        if (imported.contains(f.value)) continue;
+        if (RegExp(r'^books/[^/]+/map\.json$').hasMatch(f.key)) maps[f.value] = f.key;
+        if (RegExp(r'^feed/[^/]+\.json$').hasMatch(f.key)) feeds[f.value] = f.key;
+      }
+      seenHeads[e.key] = e.value;
+    }
+
+    final errors = <String>[];
+    var count = 0, rejected = 0, mapCount = 0;
+    final books = {for (final b in await repo.books()) b.id};
+
+    for (final e in maps.entries) {
+      try {
+        final map = mapFileFromJson(await _blobJson(e.key));
+        final bookId = map.concepts.values.isEmpty ? null : map.concepts.values.first.bookId;
+        final declared = e.value.split('/')[1];
+        if (!books.contains(declared) || (bookId != null && bookId != declared)) throw FeedPackError('not a book on this phone');
+        await repo.saveImportedMap(declared, map);
+        mapCount++;
+      } on Object catch (err) {
+        errors.add('${e.value}: ${_why(err)}');
+      }
+      imported.add(e.key);
+    }
+
+    final rejects = await _rejectedList();
+    final sorted = feeds.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+    for (final e in sorted) {
+      try {
+        final posts = postsFileFromJson(await _blobJson(e.key));
+        final concepts = (await repo.loadMap()).concepts;
+        final good = <Post>[];
+        for (final p in posts) {
+          final reason = await _problem(p, concepts.containsKey(p.conceptId) && books.contains(p.bookId));
+          if (reason == null) {
+            good.add(p);
+          } else {
+            rejected++;
+            rejects.add({'postId': p.id, 'conceptId': p.conceptId, 'reason': reason});
+          }
+        }
+        for (final p in good) {
+          final old = await _flaggedLive(p);
+          if (old == null) {
+            await repo.savePosts([p]);
+          } else {
+            await repo.replacePost(old, p);
+          }
+          rejects.removeWhere((r) => r['conceptId'] == p.conceptId);
+        }
+        count += good.length;
+      } on Object catch (err) {
+        errors.add('${e.value}: ${_why(err)}');
+      }
+      imported.add(e.key);
+    }
+
+    await repo.setSetting(_rejected, jsonEncode(rejects));
+    await repo.setSetting(_imported, jsonEncode(imported.toList()));
+    for (final h in seenHeads.entries) {
+      await repo.setSetting('cc:head:${h.key}', h.value);
+    }
+    return SyncResult(maps: mapCount, imported: count, rejected: rejected, errors: errors);
+  }
+
+  /// Why a post can't be shown, or null. Book posts must cite their pages; history cards cite the web.
+  Future<String?> _problem(Post p, bool known) async {
+    if (!known) return 'concept';
+    if (p.kind == PostKind.history) return null;
+    final units = <(String, int), TextUnit?>{};
+    for (final c in p.citations) {
+      for (final i in [c.unit, c.unit + 1]) {
+        units[(c.bookId, i)] ??= await repo.unit(c.bookId, i);
+      }
+    }
+    return allQuotesFound(p.citations, (b, i) => units[(b, i)]) ? null : 'quote';
+  }
+
+  /// A live post of the same concept and kind that the reader flagged: the new post replaces it.
+  Future<String?> _flaggedLive(Post p) async {
+    final rows = await repo.db.rawQuery(
+        "SELECT p.id FROM posts p WHERE p.concept_id = ? AND p.kind = ? AND p.id != ? AND p.status IN ('ready','seen','held') "
+        'AND EXISTS (SELECT 1 FROM flags f WHERE f.post_id = p.id) LIMIT 1',
+        [p.conceptId, p.kind.name, p.id]);
+    return rows.isEmpty ? null : rows.single['id'] as String;
+  }
+
+  Future<Map<String, Object?>> _blobJson(String sha) async {
+    final Object? j;
+    try {
+      j = jsonDecode(utf8.decode(await remote.blob(sha)));
+    } on FormatException {
+      throw FeedPackError('not valid JSON');
+    }
+    if (j is! Map) throw FeedPackError('not a JSON object');
+    return j.cast<String, Object?>();
+  }
+
+  Future<Object?> _jsonSetting(String key) async {
+    final raw = await repo.setting(key);
+    return raw == null ? null : jsonDecode(raw);
+  }
+
+  static String _why(Object e) => switch (e) {
+        FeedPackError(:final message) => message,
+        GitHubError(:final message) => message,
+        _ => 'could not be read',
+      };
+}
