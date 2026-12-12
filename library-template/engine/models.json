@@ -1,0 +1,10 @@
+{
+  "gemini": {
+    "cheap": "gemini-3.5-flash-lite",
+    "writer": "gemini-3.8-flash",
+    "dailyRequests": {
+      "gemini-3.5-flash-lite": 500,
+      "gemini-3.8-flash": 20
+    }
+  }
+}

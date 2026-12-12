@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "concepts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "summary": { "type": "string" },
+          "prerequisites": { "type": "array", "items": { "type": "string" } },
+          "units": { "type": "array", "items": { "type": "integer" } }
+        },
+        "required": ["name", "summary", "prerequisites", "units"]
+      }
+    }
+  },
+  "required": ["concepts"]
+}

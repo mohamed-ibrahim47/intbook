@@ -1,0 +1,37 @@
+{
+  "$comment": "Feed pack: books/<bookId>/map.json. schemaVersion 1. Written by the app and by the /intbook Claude Code skill.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "bookId": { "type": "string" },
+    "title": { "type": "string" },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer" },
+          "title": { "type": "string" },
+          "firstUnit": { "type": "integer" },
+          "lastUnit": { "type": "integer" }
+        },
+        "required": ["index", "title", "firstUnit", "lastUnit"]
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "<bookId>:<concept key>" },
+          "name": { "type": "string" },
+          "summary": { "type": "string" },
+          "units": { "type": "array", "items": { "type": "integer" } },
+          "prerequisites": { "type": "array", "items": { "type": "string" }, "description": "concept ids in this book" }
+        },
+        "required": ["id", "name", "summary", "units", "prerequisites"]
+      }
+    }
+  },
+  "required": ["schemaVersion", "bookId", "title", "chapters", "concepts"]
+}
