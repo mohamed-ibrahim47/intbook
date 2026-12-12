@@ -22,6 +22,18 @@
   3 s at ≥60% or "Got it", save, "This is wrong" note, empty states), Library screen (pause switch, progress,
   quota line, Add book via the file picker) with the book importer (SHA-256 id, copy into app docs, clear
   refusals), WorkManager refill every 6 h on unmetered network while charging. Goldens in `test/ui/goldens/`.
+- 2026-12-11: M4 merged to `main` after the final review (2 Critical + 5 Important fixed, plus two Minors
+  re-graded and fixed: INTERNET permission in the release manifest, dark theme by default; 10 Minor deferred).
+  Seen posts now stay on screen until "Got it" or a pull; one fill at a time across the app and the background
+  job (a `fill_lock` lease in settings). M5 (Reels) started: `docs/superpowers/plans/2026-12-11-m5-reels.md`.
+- 2026-12-11: **M5 built** (branch `m5-reels`): Reels tab — vertical pager of full-screen reels, animated
+  diagram scenes with captions, read aloud by the phone's TTS (`en-US` / `ar`, silent on caption timing when a
+  voice is missing), mute toggle (remembered), seen at 50 % by reading time, Got it / Save / This is wrong.
+  Only the reel on screen, in the open tab, with the app in front, plays (`TabActive` + lifecycle); the feed's
+  3 s seen-timer obeys the same rule.
+- 2026-12-12: M5 merged to `main` after the final review (3 Important fixed: no late speech after a stop, a
+  speech time limit so a TTS error can't freeze a reel, pause/resume instead of restarting at 0:00; 9 Minor
+  deferred). M6 (Map + quick checks) next: `docs/superpowers/plans/2026-12-11-m6-map-checks.md`.
 
 ## Decisions made while building
 
@@ -58,6 +70,17 @@
 - M3: post createdAt follows write order, not feed order; the 60k request budget can overshoot by one concept;
   a job with no units is still sent; a carousel that falls back to text keeps the carousel's intro body; the
   matcher's link count includes duplicates.
+- M4: overlapping refreshes can paint stale data; a fill asked for during a fill is dropped (a new book waits
+  for the next fill); feed seen-timers restart when items above are removed and very tall cards are never
+  auto-seen; first frame says "No AI set up yet" before loading, and a failed start leaves the splash; imports
+  read the whole file on the UI isolate and leave file_picker's cache copy; file type by extension only; the
+  same file imported twice at once can delete the first copy; long diagram chains give tiny boxes; progress
+  does not update during long fills; after release every schema change needs a version bump + onUpgrade
+  (flags table has no index/FK). Saved posts get a list in M8.
+- M5: the empty Reels tab says "Pull down" with no pull-to-refresh; status line says "phone voice" when none
+  exists; the reel keeps talking behind the "This is wrong" dialog; no audio focus (speaks over music); the
+  whole reel rebuilds 10×/s; pause drops the bar to the scene start; setLanguage's result is ignored; tests
+  don't check stop-before-speak order or backgrounding on the Reels screen.
 
 ## Spike findings
 

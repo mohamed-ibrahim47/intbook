@@ -10,8 +10,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// An AppState whose actions change its lists in memory and record the calls, so widget tests
 /// (which run on a fake clock) never wait on the database.
 class FakeAppState extends AppState {
-  FakeAppState(super.services, {List<FeedItem> feed = const [], List<BookRow> books = const [], bool provider = true}) {
+  FakeAppState(super.services,
+      {List<FeedItem> feed = const [], List<FeedItem> reels = const [], List<BookRow> books = const [], bool provider = true}) {
     this.feed = List.of(feed);
+    this.reels = List.of(reels);
     this.books = List.of(books);
     hasProvider = provider;
     quotaLine = 'Today 14 / 520 free requests';
@@ -44,6 +46,13 @@ class FakeAppState extends AppState {
 
   @override
   Future<void> pull() async => calls.add('pull');
+
+  @override
+  Future<void> setReelsMuted(bool muted) async {
+    calls.add('mute $muted');
+    reelsMuted = muted;
+    notifyListeners();
+  }
 
   @override
   Future<void> toggleSave(String postId) async {
