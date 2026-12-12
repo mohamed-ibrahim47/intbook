@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../core/concept_map.dart';
+import '../core/cost.dart';
 import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
@@ -52,6 +53,7 @@ class BookRow {
     required this.mappedChapters,
     required this.concepts,
     required this.seen,
+    this.units = 0,
   });
 
   final String id;
@@ -62,6 +64,9 @@ class BookRow {
   final int mappedChapters;
   final int concepts;
   final int seen;
+
+  /// Pages or sections (for the Claude cost estimate).
+  final int units;
 }
 
 /// Why the feed is empty (each has its own message).
@@ -117,6 +122,13 @@ class AppState extends ChangeNotifier {
   String quotaLine = '';
   bool hasProvider = false;
 
+  /// Which service writes: 'gemini', 'claude' (API key) or 'claude_code'.
+  String provider = 'gemini';
+
+  /// Claude API mode: the picked model id (setting `claude_model`), and this month's spend.
+  String? claudeModel;
+  String spentLine = '';
+
   /// Claude Code mode (setting `provider` = claude_code): the reader's Claude Code writes, the app syncs.
   bool claudeCode = false;
 
@@ -127,7 +139,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> refresh() async {
     final repo = services.repo;
-    claudeCode = await services.providerName() == 'claude_code';
+    provider = await services.providerName();
+    claudeCode = provider == 'claude_code';
+    claudeModel = await repo.setting('claude_model');
+    spentLine = provider == 'claude' ? await _spentLine() : '';
+    final unitCounts = await repo.unitCounts();
     hasProvider = claudeCode ? await services.librarySync() != null : await services.provider() != null;
     final rows = await repo.books();
     final progress = await repo.bookProgress();
@@ -142,6 +158,7 @@ class AppState extends ChangeNotifier {
           mappedChapters: progress[b.id]?.mapped ?? 0,
           concepts: progress[b.id]?.concepts ?? 0,
           seen: progress[b.id]?.seen ?? 0,
+          units: unitCounts[b.id] ?? 0,
         )
     ];
     final active = {for (final b in rows) if (!b.paused) b.id: b.title};
@@ -247,6 +264,28 @@ class AppState extends ChangeNotifier {
     if (first == last || !first.startsWith('p. ') || !last.startsWith('p. ')) return first;
     return '$first–${last.substring(3)}';
   }
+
+  /// "≈ $1.50 spent this month": this month's Claude usage at each model's price.
+  Future<String> _spentLine() async {
+    final n = services.now().toUtc();
+    final month = '${n.year}-${n.month.toString().padLeft(2, '0')}';
+    var total = 0.0;
+    for (final e in services.models.claudeModels.entries) {
+      final u = await services.repo.usage('claude', e.key, month);
+      total += dollars(u.inputTokens, u.outputTokens, e.value.inPerM, e.value.outPerM);
+    }
+    return '≈ ${money(total)} spent this month';
+  }
+
+  /// Claude API mode, a book still being read: "≈ $2.22 to read with Sonnet 5.5"; empty otherwise.
+  String bookCostLine(BookRow b) {
+    final m = services.models.claudeModels[claudeModel];
+    if (provider != 'claude' || m == null || b.status == 'ready' || b.units == 0) return '';
+    return '≈ ${money(estimateBook(b.units, m.inPerM, m.outPerM))} to read with ${m.name}';
+  }
+
+  /// The picked Claude model's display name ("Sonnet 5.5"), or ''.
+  String get claudeModelName => services.models.claudeModels[claudeModel]?.name ?? '';
 
   Future<String> _quotaLine() async {
     if (await services.providerName() != 'gemini') return '';
