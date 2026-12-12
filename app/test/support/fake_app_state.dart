@@ -2,6 +2,7 @@ import 'package:intbook/app/app_state.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/models_config.dart';
 import 'package:intbook/app/services.dart';
+import 'package:intbook/core/map_model.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:intbook/engine/feed_filler.dart';
 import 'package:intbook/engine/prompts.dart';
@@ -11,8 +12,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// (which run on a fake clock) never wait on the database.
 class FakeAppState extends AppState {
   FakeAppState(super.services,
-      {List<FeedItem> feed = const [], List<FeedItem> reels = const [], List<BookRow> books = const [], bool provider = true}) {
+      {List<FeedItem> feed = const [],
+      List<FeedItem> reels = const [],
+      List<FeedItem> checks = const [],
+      List<BookRow> books = const [],
+      MapModel? map,
+      bool provider = true}) {
+    mapModel = map;
     this.feed = List.of(feed);
+    this.checks = List.of(checks);
     this.reels = List.of(reels);
     this.books = List.of(books);
     hasProvider = provider;
@@ -46,6 +54,30 @@ class FakeAppState extends AppState {
 
   @override
   Future<void> pull() async => calls.add('pull');
+
+  @override
+  Future<void> setMapBook(String? bookId) async {
+    calls.add('map-book $bookId');
+    mapBook = bookId;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> answer(String postId, int option) async {
+    calls.add('answer $postId $option');
+    checks = [
+      for (final c in checks)
+        c.post.id == postId ? FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: option) : c
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> dismissCheck(String postId) async {
+    calls.add('dismiss-check $postId');
+    checks = [for (final c in checks) if (c.post.id != postId) c];
+    notifyListeners();
+  }
 
   @override
   Future<void> setReelsMuted(bool muted) async {

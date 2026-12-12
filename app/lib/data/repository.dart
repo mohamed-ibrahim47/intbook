@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/concept_map.dart';
 import 'dart:convert';
 
+import '../core/leitner.dart';
 import '../core/normalize.dart';
 import '../core/post.dart';
 import '../core/text_unit.dart';
@@ -254,13 +255,56 @@ class Repository {
     return {for (final r in rows) r['concept_id'] as String};
   }
 
-  Future<void> markPostSeen(String postId) => db.transaction((tx) async {
+  /// Marks a post seen; the first time its concept is seen, its quick check is scheduled.
+  Future<void> markPostSeen(String postId, {DateTime? at}) => db.transaction((tx) async {
+        final when = (at ?? DateTime.now()).toUtc();
         final rows = await tx.query('posts', columns: ['concept_id'], where: 'id = ?', whereArgs: [postId]);
         if (rows.isEmpty) return;
+        final concept = rows.single['concept_id'];
         await tx.update('posts', {'status': 'seen'}, where: 'id = ?', whereArgs: [postId]);
-        await tx.insert('seen_concepts', {'concept_id': rows.single['concept_id'], 'at': DateTime.now().toUtc().toIso8601String()},
+        await tx.insert('seen_concepts', {'concept_id': concept, 'at': when.toIso8601String()},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        await tx.insert('quiz_state', {'concept_id': concept, 'box': 0, 'due': firstCheck(when).toIso8601String()},
             conflictAlgorithm: ConflictAlgorithm.ignore);
       });
+
+  /// Quick checks due by [now]: one held quiz post per due concept of an unpaused book, oldest first.
+  Future<List<Post>> dueQuizzes(DateTime now, {int limit = 3}) async {
+    final rows = await db.rawQuery('''
+        SELECT p.json FROM quiz_state q JOIN posts p ON p.concept_id = q.concept_id
+        WHERE q.due IS NOT NULL AND q.due <= ? AND p.kind = 'quiz' AND p.status = 'held' AND p.$_active
+        GROUP BY q.concept_id ORDER BY q.due, q.concept_id LIMIT ?''', [now.toUtc().toIso8601String(), limit]);
+    return [for (final r in rows) Post.fromJson(jsonDecode(r['json'] as String) as Map)];
+  }
+
+  /// Records a quick-check answer: moves the Leitner box and marks the concept passed when correct.
+  Future<void> recordAnswer(String conceptId, bool correct, DateTime at) => db.transaction((tx) async {
+        final rows = await tx.query('quiz_state', columns: ['box', 'passed'], where: 'concept_id = ?', whereArgs: [conceptId]);
+        final box = rows.isEmpty ? 0 : rows.single['box'] as int;
+        final passed = (rows.isNotEmpty && rows.single['passed'] == 1) || correct;
+        final next = nextCheck(box: box, correct: correct, at: at.toUtc());
+        await tx.insert('quiz_state',
+            {'concept_id': conceptId, 'box': next.box, 'due': next.due?.toIso8601String(), 'passed': passed ? 1 : 0},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      });
+
+  /// Concept → chapter of its first unit (the learning path's topic).
+  Future<Map<String, int>> conceptChapters() async => {
+        for (final r in await db.rawQuery('''
+            SELECT c.id AS id, u.chapter AS chapter, MIN(cu.unit) AS first FROM concepts c
+            JOIN concept_units cu ON cu.concept_id = c.id
+            JOIN units u ON u.book_id = c.book_id AND u.idx = cu.unit
+            GROUP BY c.id'''))
+          r['id'] as String: r['chapter'] as int
+      };
+
+  /// '$bookId#$index' → chapter title.
+  Future<Map<String, String>> chapterTitles() async => {
+        for (final r in await db.query('chapters', columns: ['book_id', 'idx', 'title'])) '${r['book_id']}#${r['idx']}': r['title'] as String
+      };
+
+  Future<Set<String>> passedConcepts() async =>
+      {for (final r in await db.query('quiz_state', columns: ['concept_id'], where: 'passed = 1')) r['concept_id'] as String};
 
   /// Flips a post's saved mark; returns the new state.
   Future<bool> toggleSaved(String postId) async {

@@ -8,6 +8,7 @@ import 'app/services.dart';
 import 'ui/app_scope.dart';
 import 'ui/feed_screen.dart';
 import 'ui/library_screen.dart';
+import 'ui/map_screen.dart';
 import 'ui/reels_screen.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -21,14 +22,34 @@ Future<void> main() async {
   unawaited(state.fill());
 }
 
-class IntBookApp extends StatelessWidget {
+class IntBookApp extends StatefulWidget {
   const IntBookApp(this.state, {super.key});
 
   final AppState state;
 
   @override
+  State<IntBookApp> createState() => _IntBookAppState();
+}
+
+class _IntBookAppState extends State<IntBookApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Coming back to the app is a natural break: newly due quick checks may join then.
+    _lifecycle = AppLifecycleListener(onResume: () => widget.state.resumed());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => AppScope(
-        state: state,
+        state: widget.state,
         child: MaterialApp(
           title: 'IntBook',
           debugShowCheckedModeBanner: false,
@@ -38,22 +59,9 @@ class IntBookApp extends StatelessWidget {
           home: const HomeShell(tabs: [
             FeedScreen(),
             ReelsScreen(),
-            _Soon('Map', 'The concept map and your learning path arrive soon.'),
+            MapScreen(),
             LibraryScreen(),
           ]),
         ),
-      );
-}
-
-/// Placeholder for tabs built in later milestones (M6 Map).
-class _Soon extends StatelessWidget {
-  const _Soon(this.title, this.text);
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-        body: Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center))),
       );
 }

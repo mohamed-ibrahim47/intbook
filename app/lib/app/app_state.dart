@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/concept_map.dart';
+import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/quota.dart';
@@ -11,8 +13,12 @@ import 'services.dart';
 
 /// A ready post plus what the card shows around it.
 class FeedItem {
-  const FeedItem({required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false});
+  const FeedItem(
+      {required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false, this.answered});
   final bool seen;
+
+  /// Quick checks: the option the reader picked (null until answered).
+  final int? answered;
 
   final Post post;
   final String bookTitle;
@@ -56,6 +62,20 @@ class AppState extends ChangeNotifier {
   List<FeedItem> feed = const [];
   List<BookRow> books = const [];
   List<FeedItem> reels = const [];
+
+  /// Quick checks due today, shown above the posts. An answered one stays (with its result) until
+  /// Continue.
+  List<FeedItem> checks = const [];
+  final _answers = <String, int>{};
+
+  /// New due checks join only at start, on a pull, or after Continue — never mid-scroll, where a
+  /// card inserted at the top would push the post being read down (M6 review I-3).
+  bool _loadChecks = true;
+  String? _mapKey;
+
+  /// The Map tab's graph and learning path, for all books or [mapBook].
+  MapModel? mapModel;
+  String? mapBook;
   bool reelsMuted = false;
   String quotaLine = '';
   bool hasProvider = false;
@@ -111,8 +131,61 @@ class AppState extends ChangeNotifier {
     feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
+    await _rebuildMap(map: map, books: rows);
+    final kept = [
+      for (final c in checks)
+        if (_answers.containsKey(c.post.id) && active.containsKey(c.post.bookId))
+          FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: _answers[c.post.id])
+    ];
+    final keptIds = {for (final c in kept) c.post.id};
+    final waiting = [for (final c in checks) if (!keptIds.contains(c.post.id) && active.containsKey(c.post.bookId)) c];
+    if (_loadChecks) {
+      _loadChecks = false;
+      checks = [
+        ...kept,
+        for (final q in await repo.dueQuizzes(services.now()))
+          if (!keptIds.contains(q.id) && active.containsKey(q.bookId)) await item(q),
+      ];
+    } else {
+      checks = [...kept, ...waiting];
+    }
     quotaLine = await _quotaLine();
     notifyListeners();
+  }
+
+  /// Builds the Map tab's model only when something it shows changed (M6 review I-4).
+  Future<void> _rebuildMap({ConceptMap? map, List<({String id, String title, String status, bool paused})>? books}) async {
+    final repo = services.repo;
+    map ??= await repo.loadMap();
+    books ??= await repo.books();
+    if (map.concepts.isEmpty) {
+      mapModel = null;
+      _mapKey = null;
+      return;
+    }
+    final seen = await repo.seenConcepts();
+    final passed = await repo.passedConcepts();
+    final dropped = await repo.droppedConcepts();
+    final paused = {for (final b in books) if (b.paused) b.id};
+    final notReady = {for (final b in books) if (b.status != 'ready') b.id};
+    final book = books.any((b) => b.id == mapBook) ? mapBook : null;
+    final edges = map.prereqs.values.fold(0, (a, s) => a + s.length);
+    final links = map.links.values.fold(0, (a, s) => a + s.length);
+    final key = [map.concepts.length, edges, links, seen.length, passed.length, dropped.length, book, paused.toList()..sort(), notReady.toList()..sort()]
+        .join('|');
+    if (key == _mapKey && mapModel != null) return;
+    _mapKey = key;
+    mapModel = MapModel.build(
+      map: map,
+      seen: seen,
+      passed: passed,
+      chapterOf: await repo.conceptChapters(),
+      chapterTitles: await repo.chapterTitles(),
+      book: book,
+      pausedBooks: paused,
+      dropped: dropped,
+      notReadyBooks: notReady,
+    );
   }
 
   Future<String> _pages(Post p) async {
@@ -136,7 +209,7 @@ class AppState extends ChangeNotifier {
   }
 
   FeedBlock get block {
-    if (feed.isNotEmpty) return FeedBlock.none;
+    if (feed.isNotEmpty || checks.isNotEmpty) return FeedBlock.none;
     if (!hasProvider) return FeedBlock.noProvider;
     final active = books.where((b) => !b.paused).toList();
     if (active.isEmpty) return FeedBlock.noBooks;
@@ -206,7 +279,7 @@ class AppState extends ChangeNotifier {
 
   /// "Got it": seen, and off the screen.
   Future<void> dismiss(String postId) async {
-    await services.repo.markPostSeen(postId);
+    await services.repo.markPostSeen(postId, at: services.now());
     feed = [for (final f in feed) if (f.post.id != postId) f];
     await refresh();
   }
@@ -214,11 +287,12 @@ class AppState extends ChangeNotifier {
   /// Pull to refresh: seen posts leave, then write ahead.
   Future<void> pull() async {
     feed = [for (final f in feed) if (!f.seen) f];
+    _loadChecks = true;
     await fill();
   }
 
   Future<void> markSeen(String postId) async {
-    await services.repo.markPostSeen(postId);
+    await services.repo.markPostSeen(postId, at: services.now());
     await refresh();
   }
 
@@ -230,6 +304,42 @@ class AppState extends ChangeNotifier {
   Future<void> flag(String postId, String note) async {
     await services.repo.addFlag(postId, note);
     await refresh();
+  }
+
+  /// Answers a quick check: moves its Leitner box (passed when correct) and keeps the card with its result.
+  Future<void> answer(String postId, int option) async {
+    final c = checks.where((c) => c.post.id == postId).firstOrNull;
+    if (c == null || c.post.quiz == null || _answers.containsKey(postId)) return;
+    // Taken before any await: a second tap finds the answer already recorded (M6 review I-1).
+    _answers[postId] = option;
+    checks = [
+      for (final x in checks)
+        x.post.id == postId ? FeedItem(post: x.post, bookTitle: x.bookTitle, conceptName: x.conceptName, pages: x.pages, answered: option) : x
+    ];
+    notifyListeners();
+    await services.repo.recordAnswer(c.post.conceptId, option == c.post.quiz!.answer, services.now());
+    await refresh();
+  }
+
+  /// "Continue" after a check.
+  Future<void> dismissCheck(String postId) async {
+    _answers.remove(postId);
+    _loadChecks = true;
+    checks = [for (final c in checks) if (c.post.id != postId) c];
+    await refresh();
+  }
+
+  /// The app came back to the foreground: a natural break, so newly due checks may join.
+  Future<void> resumed() {
+    _loadChecks = true;
+    return refresh();
+  }
+
+  /// Re-filters the map only (no feed reload).
+  Future<void> setMapBook(String? bookId) async {
+    mapBook = bookId;
+    await _rebuildMap();
+    notifyListeners();
   }
 
   Future<void> setReelsMuted(bool muted) async {

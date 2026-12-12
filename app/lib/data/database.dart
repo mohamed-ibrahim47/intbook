@@ -44,6 +44,8 @@ Future<Database> openIntbookDb(String path) => openDatabase(
         b.execute('CREATE TABLE flags(post_id TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL)');
         b.execute('CREATE INDEX posts_status ON posts(status, kind, created_at)');
         b.execute('CREATE TABLE seen_concepts(concept_id TEXT PRIMARY KEY, at TEXT NOT NULL)');
+        // Leitner state per concept; due NULL = finished (passed the 14-day check).
+        b.execute('CREATE TABLE quiz_state(concept_id TEXT PRIMARY KEY, box INTEGER NOT NULL, due TEXT, passed INTEGER NOT NULL DEFAULT 0)');
         b.execute('CREATE TABLE concept_links(a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY(a, b))');
         await b.commit(noResult: true);
       },

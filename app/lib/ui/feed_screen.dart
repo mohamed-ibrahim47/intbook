@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import 'app_scope.dart';
 import 'logo.dart';
 import 'post_card.dart';
+import 'quiz_card.dart';
 
 String hhmm(DateTime t) {
   final l = t.toLocal();
@@ -26,17 +27,18 @@ class FeedScreen extends StatelessWidget {
       ),
       body: RefreshIndicator(
         onRefresh: state.pull,
-        child: state.feed.isEmpty
+        child: state.feed.isEmpty && state.checks.isEmpty
             ? ListView(children: [() {
                 final (icon, title, text) = emptyReason(state);
                 return EmptyMessage(icon: icon, title: title, text: text);
               }()])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                itemCount: state.feed.length,
+                itemCount: state.checks.length + state.feed.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
-                  final item = state.feed[i];
+                  if (i < state.checks.length) return QuizCard(state.checks[i], key: ValueKey(state.checks[i].post.id));
+                  final item = state.feed[i - state.checks.length];
                   return SeenTracker(
                     key: ValueKey(item.post.id),
                     id: item.post.id,

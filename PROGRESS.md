@@ -34,6 +34,16 @@
 - 2026-12-12: M5 merged to `main` after the final review (3 Important fixed: no late speech after a stop, a
   speech time limit so a TTS error can't freeze a reel, pause/resume instead of restarting at 0:00; 9 Minor
   deferred). M6 (Map + quick checks) next: `docs/superpowers/plans/2026-12-11-m6-map-checks.md`.
+- 2026-12-12: **M6 built** (branch `m6-map-checks`): Leitner quick checks (1, 3, 7, 14 days; first check a day
+  after a concept is first seen; wrong → box 0; passed = answered right once) shown above the feed with
+  right/wrong + explanation until Continue; Map tab with Graph (zoom/pan, opens on the next concept, book
+  chips, paused books dimmed and never "next", "2 books" marker) and Learning path (chapter topics, %, next).
+- 2026-12-12: M6 merged to `main` after the final review (4 Important fixed: one answer per check, map "next"
+  skips dropped concepts and still-mapping books, new checks join only at start/pull/Continue/app resume,
+  map rebuilt only when it changes with an O(V+E) layout; 8 Minor deferred). M7 next:
+  `docs/superpowers/plans/2026-12-12-m7-history-language-flags.md`.
+- **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
+  installed). Add a version bump + migrations before any APK reaches a phone.
 
 ## Decisions made while building
 
@@ -81,6 +91,10 @@
   exists; the reel keeps talking behind the "This is wrong" dialog; no audio focus (speaks over music); the
   whole reel rebuilds 10×/s; pause drops the bar to the scene start; setLanguage's result is ignored; tests
   don't check stop-before-speak order or backgrounding on the Reels screen.
+- M6: up to 6 check cards at once (kept + 3 new; plan says 3); paused books marked only on the chip, not
+  the map nodes; Path topics don't name their book and books sort by id; "2 books" is fixed for 3+ links;
+  centring edge cases (resize, filter to a far column); empty state for a filtered book with no concepts;
+  review test gaps (minor 7); light-theme contrast of the quiz green #2EB67D (~2.6:1 on white).
 
 ## Spike findings
 
