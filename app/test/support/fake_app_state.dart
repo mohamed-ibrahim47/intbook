@@ -17,7 +17,9 @@ class FakeAppState extends AppState {
       List<FeedItem> checks = const [],
       List<BookRow> books = const [],
       MapModel? map,
-      bool provider = true}) {
+      bool provider = true,
+      bool onboarded = true}) {
+    this.onboarded = onboarded;
     mapModel = map;
     this.feed = List.of(feed);
     this.checks = List.of(checks);
@@ -105,6 +107,13 @@ class FakeAppState extends AppState {
   Future<void> setLanguage(String code) async {
     calls.add('language $code');
     language = code;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> finishOnboarding() async {
+    calls.add('onboarded');
+    onboarded = true;
     notifyListeners();
   }
 

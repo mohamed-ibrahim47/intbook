@@ -9,6 +9,7 @@ import 'ui/app_scope.dart';
 import 'ui/feed_screen.dart';
 import 'ui/library_screen.dart';
 import 'ui/map_screen.dart';
+import 'ui/onboarding.dart';
 import 'ui/reels_screen.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -63,12 +64,17 @@ class _IntBookAppState extends State<IntBookApp> {
             ThemeChoice.dark => ThemeMode.dark,
             ThemeChoice.light => ThemeMode.light,
           },
-          home: const HomeShell(tabs: [
+          // Onboarding until finished; nothing (a blank frame) while the first refresh is still loading.
+          home: switch (widget.state.onboarded) {
+            null => const Scaffold(),
+            false => const Onboarding(),
+            true => const HomeShell(tabs: [
             FeedScreen(),
             ReelsScreen(),
             MapScreen(),
             LibraryScreen(),
           ]),
+          },
         ),
         ),
       );

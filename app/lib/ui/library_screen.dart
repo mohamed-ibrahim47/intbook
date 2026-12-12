@@ -63,17 +63,7 @@ class LibraryScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _add(BuildContext context) async {
-    final state = AppScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final path = await (pickFile ?? pickBookFile)();
-    if (path == null) return;
-    messenger.showSnackBar(const SnackBar(content: Text('Reading the book…'), duration: Duration(seconds: 2)));
-    final error = await state.addBook(path);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(error ?? 'Added. Building its map…')));
-  }
+  Future<void> _add(BuildContext context) => addBookFlow(context, pickFile: pickFile);
 
   void _openSettings(BuildContext context) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
@@ -111,4 +101,19 @@ class _BookTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pick a PDF/EPUB and import it. With [snackbars], progress and the result show in a snackbar
+/// (onboarding shows them in place instead). [picked] is false when the reader cancelled.
+Future<({bool picked, String? error})> addBookFlow(BuildContext context, {Future<String?> Function()? pickFile, bool snackbars = true}) async {
+  final state = AppScope.of(context);
+  final messenger = snackbars ? ScaffoldMessenger.of(context) : null;
+  final path = await (pickFile ?? pickBookFile)();
+  if (path == null) return (picked: false, error: null);
+  messenger?.showSnackBar(const SnackBar(content: Text('Reading the book…'), duration: Duration(seconds: 2)));
+  final error = await state.addBook(path);
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(error ?? 'Added. Building its map…')));
+  return (picked: true, error: error);
 }

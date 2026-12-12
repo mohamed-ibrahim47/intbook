@@ -101,6 +101,9 @@ class AppState extends ChangeNotifier {
   String language = 'en';
 
   ThemeChoice themeChoice = ThemeChoice.dark;
+
+  /// First-run flow finished (setting `onboarded` = '1'); null until the first refresh.
+  bool? onboarded;
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -156,6 +159,7 @@ class AppState extends ChangeNotifier {
 
     historyMode = await repo.setting('history') == '1';
     language = await postLanguage(repo);
+    onboarded = await repo.setting('onboarded') == '1';
     final theme = await repo.setting('theme');
     themeChoice = ThemeChoice.values.where((t) => t.name == theme).firstOrNull ?? ThemeChoice.dark;
     feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
@@ -429,6 +433,12 @@ class AppState extends ChangeNotifier {
   Future<void> removeKey(String provider) async {
     await services.keys.write(provider, null);
     await refresh();
+  }
+
+  Future<void> finishOnboarding() async {
+    await services.repo.setSetting('onboarded', '1');
+    onboarded = true;
+    notifyListeners();
   }
 
   Future<void> setTheme(ThemeChoice choice) async {
