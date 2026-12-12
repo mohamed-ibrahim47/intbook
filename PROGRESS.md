@@ -31,6 +31,9 @@
   voice is missing), mute toggle (remembered), seen at 50 % by reading time, Got it / Save / This is wrong.
   Only the reel on screen, in the open tab, with the app in front, plays (`TabActive` + lifecycle); the feed's
   3 s seen-timer obeys the same rule.
+- 2026-12-12: M5 merged to `main` after the final review (3 Important fixed: no late speech after a stop, a
+  speech time limit so a TTS error can't freeze a reel, pause/resume instead of restarting at 0:00; 9 Minor
+  deferred). M6 (Map + quick checks) next: `docs/superpowers/plans/2026-12-11-m6-map-checks.md`.
 
 ## Decisions made while building
 
@@ -74,6 +77,10 @@
   same file imported twice at once can delete the first copy; long diagram chains give tiny boxes; progress
   does not update during long fills; after release every schema change needs a version bump + onUpgrade
   (flags table has no index/FK). Saved posts get a list in M8.
+- M5: the empty Reels tab says "Pull down" with no pull-to-refresh; status line says "phone voice" when none
+  exists; the reel keeps talking behind the "This is wrong" dialog; no audio focus (speaks over music); the
+  whole reel rebuilds 10×/s; pause drops the bar to the scene start; setLanguage's result is ignored; tests
+  don't check stop-before-speak order or backgrounding on the Reels screen.
 
 ## Spike findings
 

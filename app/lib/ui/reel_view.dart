@@ -11,8 +11,8 @@ const reelAccent = Color(0xFFFFD166);
 
 String mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-/// One full-screen reel (design §5.4, mockup post-types.html C). It owns a [ReelPlayer] only while
-/// [active]; becoming inactive disposes it, which stops the voice at once.
+/// One full-screen reel (design §5.4, mockup post-types.html C). Its [ReelPlayer] plays while
+/// [active] and pauses (voice stopped at once) when not; a different post disposes it.
 class ReelView extends StatefulWidget {
   const ReelView({super.key, required this.item, required this.active, required this.narrator, required this.onGotIt});
 
@@ -33,8 +33,8 @@ class _ReelViewState extends State<ReelView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final muted = AppScope.of(context).reelsMuted;
-    if (_muted != null && muted != _muted) _stop(); // restart the scene with or without voice
     _muted = muted;
+    _player?.setMuted(muted); // keeps the place (review I-3)
     _sync();
   }
 
@@ -45,8 +45,12 @@ class _ReelViewState extends State<ReelView> {
     _sync();
   }
 
+  /// Active → play (creating the player once); inactive → pause, keeping the place, so a pulled-down
+  /// shade, another app or another tab resumes the current scene instead of 0:00 (review I-3).
   void _sync() {
-    if (widget.active && _player == null) {
+    if (widget.active && _player != null) {
+      _player!.play();
+    } else if (widget.active) {
       final state = AppScope.of(context);
       final id = widget.item.post.id;
       _player = ReelPlayer(
@@ -57,8 +61,8 @@ class _ReelViewState extends State<ReelView> {
         onSeen: () => state.markSeen(id),
       )..addListener(_onTick);
       _player!.play();
-    } else if (!widget.active) {
-      _stop();
+    } else {
+      _player?.pause();
     }
   }
 

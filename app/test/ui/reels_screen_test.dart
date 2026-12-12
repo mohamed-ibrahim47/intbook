@@ -92,6 +92,33 @@ void main() {
     await end(t);
   });
 
+  testWidgets('I-3: leaving and coming back resumes the current scene, not 0:00', (t) async {
+    final n = FakeNarrator(voice: false);
+    await t.pumpWidget(app(FakeAppState(services, reels: [reel(1)]),
+        HomeShell(initial: 1, tabs: [const Text('feed'), ReelsScreen(narrator: n), const Text('map'), const Text('lib')])));
+    await step(t, const Duration(milliseconds: 2800));
+    expect(n.said.map((s) => s.$1), ['r1 scene 1', 'r1 scene 2']);
+    await t.tap(find.text('Feed'));
+    await t.pump();
+    await t.tap(find.text('Reels'));
+    await step(t, const Duration(milliseconds: 300));
+    expect(n.said.map((s) => s.$1), ['r1 scene 1', 'r1 scene 2', 'r1 scene 2']);
+    await end(t);
+  });
+
+  testWidgets('I-3: the mute button does not restart the reel', (t) async {
+    final n = FakeNarrator(voice: false);
+    final s = FakeAppState(services, reels: [reel(1)]);
+    await t.pumpWidget(app(s, ReelsScreen(narrator: n)));
+    await step(t, const Duration(milliseconds: 2800));
+    await t.tap(find.byTooltip('Mute'));
+    await t.pump();
+    await t.tap(find.byTooltip('Unmute'));
+    await step(t, const Duration(milliseconds: 300));
+    expect(n.said.where((x) => x.$1 == 'r1 scene 1'), hasLength(1));
+    await end(t);
+  });
+
   testWidgets('half watched marks the reel seen once', (t) async {
     final s = FakeAppState(services, reels: [reel(1)]);
     await t.pumpWidget(app(s, ReelsScreen(narrator: FakeNarrator(voice: false))));

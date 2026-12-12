@@ -14,11 +14,16 @@ class FlutterTtsNarrator implements Narrator {
   final _available = <String, bool>{};
   bool _ready = false;
 
+  /// Bumped by stop(): a speak still waiting on an earlier platform call gives up instead of
+  /// talking over the next reel (review I-1).
+  int _gen = 0;
+
   /// Post language → TTS voice.
   static String voiceFor(String language) => switch (language) { 'en' => 'en-US', 'ar' => 'ar', _ => language };
 
   @override
   Future<bool> speak(String text, String language) async {
+    final gen = _gen;
     try {
       if (!_ready) {
         await _tts.awaitSpeakCompletion(true);
@@ -26,8 +31,9 @@ class FlutterTtsNarrator implements Narrator {
       }
       final voice = voiceFor(language);
       final ok = _available[voice] ??= (await _tts.isLanguageAvailable(voice)) == true;
-      if (!ok) return false;
+      if (!ok || gen != _gen) return false;
       await _tts.setLanguage(voice);
+      if (gen != _gen) return false;
       await _tts.speak(text);
       return true;
     } on Object {
@@ -37,6 +43,7 @@ class FlutterTtsNarrator implements Narrator {
 
   @override
   Future<void> stop() async {
+    _gen++;
     try {
       await _tts.stop();
     } on Object {

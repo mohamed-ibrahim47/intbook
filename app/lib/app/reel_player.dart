@@ -15,6 +15,10 @@ Duration readingTime(String text) {
   return ms < minSceneTime.inMilliseconds ? minSceneTime : Duration(milliseconds: ms);
 }
 
+/// Longest a scene waits for its speech: an engine error on Android never completes speak(), so
+/// after this the scene moves on as if the voice had finished (review I-2).
+Duration speechLimit(Duration reading) => reading * 2 + const Duration(seconds: 5);
+
 /// Plays one reel: each scene is spoken and held for at least its reading time; the next scene
 /// starts when both are over. Progress counts reading time, so "seen" (≥ 50 %, design §5.5) fires
 /// once, half-way through. Pausing or disposing stops the voice and cancels everything pending.
@@ -24,7 +28,7 @@ class ReelPlayer extends ChangeNotifier {
     required this.language,
     required this.narrator,
     required this.onSeen,
-    this.muted = false,
+    this._muted = false,
     this.tick = const Duration(milliseconds: 100),
   })  : _times = [for (final s in scenes) readingTime(s.narration)],
         finished = scenes.isEmpty;
@@ -33,7 +37,8 @@ class ReelPlayer extends ChangeNotifier {
   final String language;
   final Narrator narrator;
   final VoidCallback onSeen;
-  final bool muted;
+  bool _muted;
+  bool get muted => _muted;
   final Duration tick;
   final List<Duration> _times;
 
@@ -48,6 +53,7 @@ class ReelPlayer extends ChangeNotifier {
   bool _disposed = false;
   int _run = 0; // bumps on pause/dispose/next scene, so stale speech callbacks are ignored
   Timer? _ticker;
+  Timer? _speechLimit;
 
   Duration get total => _times.fold(Duration.zero, (a, b) => a + b);
   Duration get elapsed => finished ? total : _before + _inScene;
@@ -66,15 +72,27 @@ class ReelPlayer extends ChangeNotifier {
     playing = false;
     _run++;
     _ticker?.cancel();
+    _speechLimit?.cancel();
     _inScene = Duration.zero; // resume replays the scene from the start of its speech
     await narrator.stop();
     if (!_disposed) notifyListeners();
   }
 
+  /// Mute or unmute without losing the place: the current scene's speech restarts (or stops).
+  void setMuted(bool value) {
+    if (value == _muted) return;
+    _muted = value;
+    if (!playing) return;
+    unawaited(narrator.stop());
+    _startScene();
+  }
+
   void _startScene() {
     final run = ++_run;
-    _spoken = muted;
-    if (muted) return;
+    _speechLimit?.cancel();
+    _spoken = _muted;
+    if (_muted) return;
+    _speechLimit = Timer(speechLimit(_times[scene]), () => _speechDone(run));
     narrator.speak(scenes[scene].narration, language).then((_) => _speechDone(run), onError: (Object _) => _speechDone(run));
   }
 
@@ -102,6 +120,7 @@ class ReelPlayer extends ChangeNotifier {
       finished = true;
       playing = false;
       _ticker?.cancel();
+      _speechLimit?.cancel();
       _run++;
     } else {
       scene++;
@@ -123,8 +142,10 @@ class ReelPlayer extends ChangeNotifier {
     _disposed = true;
     _run++;
     _ticker?.cancel();
+    _speechLimit?.cancel();
     if (playing) unawaited(narrator.stop());
     playing = false;
     super.dispose();
   }
 }
+
