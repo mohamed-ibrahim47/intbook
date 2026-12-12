@@ -8,6 +8,7 @@ import 'package:intbook/core/map_model.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:intbook/engine/feed_filler.dart';
 import 'package:intbook/engine/prompts.dart';
+import 'package:intbook/sync/github.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// An AppState whose actions change its lists in memory and record the calls, so widget tests
@@ -89,6 +90,33 @@ class FakeAppState extends AppState {
     hasProvider = true;
     notifyListeners();
     return const KeyResult(ok: true, message: 'Key saved.');
+  }
+
+  /// What finishGitHubSignIn answers (null = success).
+  String? signInResult;
+
+  @override
+  Future<DeviceCode> startGitHubSignIn() async {
+    calls.add('github start');
+    return const DeviceCode(deviceCode: 'd', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', interval: 5, expiresIn: 900);
+  }
+
+  @override
+  Future<String?> finishGitHubSignIn(DeviceCode code, {Future<void> Function(Duration)? wait}) async {
+    calls.add('github finish ${code.userCode}');
+    if (signInResult == null) {
+      claudeCode = true;
+      hasProvider = true;
+      notifyListeners();
+    }
+    return signInResult;
+  }
+
+  @override
+  Future<void> useGemini() async {
+    calls.add('use gemini');
+    claudeCode = false;
+    notifyListeners();
   }
 
   @override
@@ -183,7 +211,7 @@ class FakeAppState extends AppState {
 }
 
 /// Real services over an in-memory database; open it in setUp (outside the fake clock).
-Future<AppServices> testServices({DateTime Function()? now}) async {
+Future<AppServices> testServices({DateTime Function()? now, String githubClientId = ''}) async {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
   return AppServices(
@@ -192,6 +220,8 @@ Future<AppServices> testServices({DateTime Function()? now}) async {
     models: const ModelsConfig(geminiCheap: 'lite', geminiWriter: 'flash', geminiDaily: {'lite': 500, 'flash': 20}),
     keys: MemoryKeyStore(),
     now: now,
+    githubClientId: githubClientId,
+    loadTemplate: () async => const {},
   );
 }
 

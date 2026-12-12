@@ -1,0 +1,114 @@
+{
+  "$comment": "Feed pack: feed/<batchId>.json. schemaVersion 1. Written by the /intbook Claude Code skill (and by the app's postsFileToJson). The app validates every file and quote-checks every post before it shows.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "batchId": { "type": "string", "description": "UTC timestamp, e.g. 20261212T093000Z; also the file name" },
+    "posts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "<conceptId>#<kind>#<batchId>, e.g. kafka:leader replica#text#20261212T093000Z" },
+          "conceptId": { "type": "string", "description": "a concept id from books/<bookId>/map.json" },
+          "bookId": { "type": "string" },
+          "kind": { "type": "string", "enum": ["text", "carousel", "quiz", "reel", "history"] },
+          "language": { "type": "string", "enum": ["en", "ar"] },
+          "source": { "type": "string", "enum": ["book", "web", "general"], "description": "book for everything but history posts" },
+          "citations": {
+            "type": "array",
+            "description": "book posts: at least one; quote is copied verbatim from that unit's text in pages.jsonl",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bookId": { "type": "string" },
+                "unit": { "type": "integer", "description": "the unit number from pages.jsonl" },
+                "quote": { "type": "string" }
+              },
+              "required": ["bookId", "unit", "quote"]
+            }
+          },
+          "title": { "type": "string" },
+          "body": { "type": "string", "description": "markdown with fenced code blocks" },
+          "slides": {
+            "type": "array",
+            "description": "carousel: 2 or more",
+            "items": {
+              "type": "object",
+              "properties": { "caption": { "type": "string" }, "diagram": { "$ref": "#/$defs/diagram" } },
+              "required": ["caption"]
+            }
+          },
+          "scenes": {
+            "type": "array",
+            "description": "reel: 1 or more",
+            "items": {
+              "type": "object",
+              "properties": {
+                "caption": { "type": "string" },
+                "narration": { "type": "string" },
+                "diagram": { "$ref": "#/$defs/diagram" }
+              },
+              "required": ["caption", "narration"]
+            }
+          },
+          "quiz": {
+            "type": "object",
+            "description": "quiz posts only",
+            "properties": {
+              "question": { "type": "string" },
+              "options": { "type": "array", "items": { "type": "string" } },
+              "answer": { "type": "integer", "description": "index into options" },
+              "explanation": { "type": "string" }
+            },
+            "required": ["question", "options", "answer", "explanation"]
+          },
+          "adds": { "type": "boolean", "description": "the concept was taught by another book; this post says what this book adds" },
+          "links": {
+            "type": "array",
+            "description": "history posts with source web: the pages behind the answer",
+            "items": {
+              "type": "object",
+              "properties": { "title": { "type": "string" }, "url": { "type": "string" } },
+              "required": ["title", "url"]
+            }
+          },
+          "newer": {
+            "type": "object",
+            "description": "history posts: what changed since the book, only with a link",
+            "properties": { "text": { "type": "string" }, "url": { "type": "string" } },
+            "required": ["text"]
+          },
+          "createdAt": { "type": "string", "description": "ISO-8601 UTC" }
+        },
+        "required": ["id", "conceptId", "bookId", "kind", "language", "source", "citations", "title", "body", "createdAt"]
+      }
+    }
+  },
+  "required": ["schemaVersion", "batchId", "posts"],
+  "$defs": {
+    "diagram": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "label": { "type": "string" } },
+            "required": ["id", "label"]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" } },
+            "required": ["from", "to"]
+          }
+        },
+        "highlight": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["nodes", "edges"]
+    }
+  }
+}

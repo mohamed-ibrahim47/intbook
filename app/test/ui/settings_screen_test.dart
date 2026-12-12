@@ -69,7 +69,8 @@ void main() {
     final s = FakeAppState(services);
     await t.pumpWidget(app(s, const SettingsScreen()));
     expect(find.text('Gemini (free)'), findsOneWidget);
-    expect(find.text('Coming in a later version'), findsNWidgets(2));
+    expect(find.text('Coming in a later version'), findsOneWidget); // Claude API key (M10)
+    expect(find.text('Needs setup at release'), findsOneWidget); // My Claude Code without a GitHub client id
     expect(find.text('Key saved'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Arabic'), 200);
     await t.tap(find.text('Arabic'));

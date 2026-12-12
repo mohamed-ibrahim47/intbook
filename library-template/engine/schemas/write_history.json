@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "concept": {"type": "string"},
+          "title": {"type": "string"},
+          "body": {"type": "string"},
+          "newer": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}, "url": {"type": "string"}},
+            "required": ["text"]
+          }
+        },
+        "required": ["concept", "title", "body"]
+      }
+    }
+  },
+  "required": ["items"]
+}

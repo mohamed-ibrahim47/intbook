@@ -78,6 +78,7 @@ flutter:
     - assets/engine/
     - assets/engine/schemas/
     - assets/engine/prompts/
+    - assets/library_template.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

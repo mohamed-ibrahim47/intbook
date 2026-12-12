@@ -213,7 +213,8 @@ class Repository {
       db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
   /// Stores posts; quick checks are always `held` (M6 schedules them into the feed).
-  Future<void> savePosts(List<Post> posts, {String status = 'ready'}) async {
+  /// With [keepExisting], a post id already stored is left as it is (read, saved, flagged).
+  Future<void> savePosts(List<Post> posts, {String status = 'ready', bool keepExisting = false}) async {
     final batch = db.batch();
     for (final p in posts) {
       batch.insert(
@@ -227,7 +228,7 @@ class Repository {
             'json': jsonEncode(p.toJson()),
             'created_at': sortableTime(p.createdAt),
           },
-          conflictAlgorithm: ConflictAlgorithm.replace);
+          conflictAlgorithm: keepExisting ? ConflictAlgorithm.ignore : ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
   }
@@ -391,6 +392,27 @@ class Repository {
     }
     return out;
   }
+
+  /// A book's concept map from a feed pack (Claude Code mode), merged by concept id: concepts the phone
+  /// already has keep their id and name (posts, progress and quiz state point at them); new ones are
+  /// added. Marks every chapter mapped and the book ready.
+  Future<void> saveImportedMap(String bookId, ConceptMap map) => db.transaction((tx) async {
+        final batch = tx.batch();
+        for (final c in map.concepts.values.where((c) => c.bookId == bookId)) {
+          batch.insert('concepts', {'id': c.id, 'book_id': bookId, 'key': c.key, 'name': c.name, 'summary': c.summary},
+              conflictAlgorithm: ConflictAlgorithm.ignore);
+          for (final u in c.units.toSet()) {
+            batch.insert('concept_units', {'concept_id': c.id, 'unit': u}, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+          for (final pre in map.prereqsOf(c.id)) {
+            batch.insert('concept_prereq_names', {'concept_id': c.id, 'prereq_key': pre.substring(bookId.length + 1)},
+                conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+        batch.update('chapters', {'mapped': 1}, where: 'book_id = ?', whereArgs: [bookId]);
+        batch.update('books', {'status': 'ready'}, where: 'id = ?', whereArgs: [bookId]);
+        await batch.commit(noResult: true);
+      });
 
   Future<Set<String>> seenConcepts() async =>
       {for (final r in await db.query('seen_concepts', columns: ['concept_id'])) r['concept_id'] as String};

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -12,10 +13,18 @@ import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
+import '../sync/github.dart';
+import '../sync/github_config.dart';
 import 'library_archive.dart';
 import 'services.dart';
 
 /// A ready post plus what the card shows around it.
+/// Local time as HH:MM.
+String hhmm(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+}
+
 class FeedItem {
   const FeedItem(
       {required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false, this.answered});
@@ -107,12 +116,19 @@ class AppState extends ChangeNotifier {
   bool? onboarded;
   String quotaLine = '';
   bool hasProvider = false;
+
+  /// Claude Code mode (setting `provider` = claude_code): the reader's Claude Code writes, the app syncs.
+  bool claudeCode = false;
+
+  /// Claude Code mode: the last sync, or what went wrong.
+  String ccStatus = '';
   bool filling = false;
   FillResult? lastFill;
 
   Future<void> refresh() async {
     final repo = services.repo;
-    hasProvider = await services.provider() != null;
+    claudeCode = await services.providerName() == 'claude_code';
+    hasProvider = claudeCode ? await services.librarySync() != null : await services.provider() != null;
     final rows = await repo.books();
     final progress = await repo.bookProgress();
     books = [
@@ -264,6 +280,10 @@ class AppState extends ChangeNotifier {
     filling = true;
     notifyListeners();
     try {
+      if (claudeCode || await services.providerName() == 'claude_code') {
+        await _sync();
+        return;
+      }
       final filler = await services.filler();
       if (filler == null) {
         hasProvider = false;
@@ -286,6 +306,78 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Claude Code mode's fill: push the book text and state, pull what Claude Code wrote.
+  Future<void> _sync() async {
+    final sync = await services.librarySync();
+    if (sync == null) {
+      hasProvider = false;
+      return;
+    }
+    final lease = FillLease(services.repo);
+    if (!await lease.acquire('ui', services.now())) return;
+    try {
+      await sync.push();
+      final r = await sync.pull();
+      final parts = [
+        'Synced ${hhmm(services.now())}',
+        if (r.imported > 0) '${r.imported} new post${r.imported == 1 ? '' : 's'}',
+        if (r.rejected > 0) '${r.rejected} sent back (quote not on the page)',
+        if (r.errors.isNotEmpty) '${r.errors.length} file${r.errors.length == 1 ? '' : 's'} skipped',
+      ];
+      ccStatus = parts.join(' · ');
+      lastFill = FillResult(written: r.imported);
+    } on GitHubError catch (e) {
+      ccStatus = e.message;
+      if (e.unauthorized) {
+        await services.keys.write('github', null);
+        hasProvider = false;
+      } else {
+        lastFill = FillResult(errors: [e.message]);
+      }
+    } finally {
+      await lease.release('ui');
+    }
+  }
+
+  /// Claude Code mode, step 1: a code for the reader to type on github.com.
+  Future<DeviceCode> startGitHubSignIn() => startDeviceFlow(services.githubClientId, client: services.httpClient);
+
+  /// Step 2: waits for approval, creates the private library repo from the template, switches to
+  /// Claude Code mode and runs the first sync. Returns null on success, else one line for the reader.
+  Future<String?> finishGitHubSignIn(DeviceCode code, {Future<void> Function(Duration)? wait}) async {
+    try {
+      final token = await pollDeviceFlow(services.githubClientId, code, client: services.httpClient, wait: wait);
+      final owner = await GitHubRepo.viewer(token, client: services.httpClient);
+      final remote = GitHubRepo(token: token, owner: owner, name: libraryRepoName, client: services.httpClient);
+      final made = await remote.createPrivate();
+      final template = await services.loadTemplate();
+      await remote.commitFiles({for (final e in template.entries) e.key: utf8.encode(e.value)}, 'IntBook library template', branch: made.branch);
+      final repo = services.repo;
+      if (made.created || await repo.setting('cc:owner') != owner) {
+        // A new (or another account's) repo has none of the books, maps or state: send everything again.
+        await repo.db.delete('settings', where: "key LIKE 'cc:pushed:%' OR key LIKE 'cc:map:%' OR key LIKE 'cc:head:%' OR key = 'cc:state'");
+      }
+      await services.keys.write('github', token);
+      await repo.setSetting('cc:owner', owner);
+      await repo.setSetting('cc:branch', made.branch);
+      await repo.setSetting('provider', 'claude_code');
+    } on GitHubError catch (e) {
+      return e.message;
+    } on Object {
+      return "Couldn't set up the library on GitHub. Try again.";
+    }
+    ccStatus = '';
+    await refresh();
+    unawaited(fill());
+    return null;
+  }
+
+  /// Back to Gemini (the GitHub sign-in and the repo stay, for later).
+  Future<void> useGemini() async {
+    await services.repo.setSetting('provider', 'gemini');
+    await refresh();
   }
 
   /// What the reader sees when the last fill failed.
