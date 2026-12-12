@@ -65,11 +65,11 @@ void main() {
     expect(find.textContaining("On Google's free tier", skipOffstage: false), findsNothing);
   });
 
-  testWidgets('Settings: sections, coming-later choices, theme and language', (t) async {
+  testWidgets('Settings: sections, AI choices, theme and language', (t) async {
     final s = FakeAppState(services);
     await t.pumpWidget(app(s, const SettingsScreen()));
     expect(find.text('Gemini (free)'), findsOneWidget);
-    expect(find.text('Coming in a later version'), findsOneWidget); // Claude API key (M10)
+    expect(find.text('Claude API key'), findsOneWidget); // selectable since M10
     expect(find.text('Needs setup at release'), findsOneWidget); // My Claude Code without a GitHub client id
     expect(find.text('Key saved'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Arabic'), 200);

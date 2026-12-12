@@ -6,5 +6,24 @@
       "gemini-3.5-flash-lite": 500,
       "gemini-3.8-flash": 20
     }
+  },
+  "claude": {
+    "models": {
+      "claude-haiku-5-5": {
+        "name": "Haiku 5.5",
+        "in": 0.1,
+        "out": 0.5
+      },
+      "claude-sonnet-5-5": {
+        "name": "Sonnet 5.5",
+        "in": 2.0,
+        "out": 10.0
+      },
+      "claude-opus-5-5": {
+        "name": "Opus 5.5",
+        "in": 4.0,
+        "out": 20.0
+      }
+    }
   }
 }

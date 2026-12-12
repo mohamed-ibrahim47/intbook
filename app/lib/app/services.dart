@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
 import '../engine/feed_filler.dart';
+import '../engine/claude_provider.dart';
 import '../engine/gemini_provider.dart';
 import '../engine/prompts.dart';
 import '../engine/provider.dart';
@@ -92,7 +93,7 @@ class AppServices {
     );
   }
 
-  /// Which AI writes: 'gemini' (default), later 'claude' (M10) and 'claude_code' (M9).
+  /// Which AI writes: 'gemini' (default), 'claude' (API key) or 'claude_code'.
   Future<String> providerName() async => await repo.setting('provider') ?? 'gemini';
 
   QuotaPlanner geminiQuota() => QuotaPlanner(repo, provider: 'gemini', dailyRequests: models.geminiDaily, now: now);
@@ -110,6 +111,16 @@ class AppServices {
         }
         if (key == null || key.isEmpty) return null;
         return geminiFor(key);
+      case 'claude':
+        final String? key;
+        try {
+          key = await keys.read('claude');
+        } on Object {
+          return null;
+        }
+        final model = await repo.setting('claude_model');
+        if (key == null || key.isEmpty || model == null || !models.claudeModels.containsKey(model)) return null;
+        return claudeFor(key, model, webSearch: await repo.setting('claude_web_search') == '1');
       default:
         return null;
     }
@@ -121,6 +132,9 @@ class AppServices {
         quota: geminiQuota(),
         client: httpClient,
       );
+
+  ClaudeProvider claudeFor(String key, String model, {bool webSearch = false}) =>
+      ClaudeProvider(apiKey: key, model: model, repo: repo, client: httpClient, webSearch: webSearch, now: now);
 
   BookImporter importer() => BookImporter(repo: repo, booksDir: booksDir);
 

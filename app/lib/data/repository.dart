@@ -375,6 +375,11 @@ class Repository {
       ];
 
   /// Per book: chapters, mapped chapters, concepts, seen concepts.
+  /// Pages or sections per book.
+  Future<Map<String, int>> unitCounts() async => {
+        for (final r in await db.rawQuery('SELECT book_id, COUNT(*) AS n FROM units GROUP BY book_id')) r['book_id'] as String: r['n'] as int
+      };
+
   Future<Map<String, ({int chapters, int mapped, int concepts, int seen})>> bookProgress() async {
     final out = <String, ({int chapters, int mapped, int concepts, int seen})>{};
     final ch = await db.rawQuery('SELECT book_id, COUNT(*) AS n, SUM(mapped) AS m FROM chapters GROUP BY book_id');

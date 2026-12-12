@@ -85,8 +85,10 @@ class FakeAppState extends AppState {
   }
 
   @override
-  Future<KeyResult> saveKey(String provider, String raw) async {
-    calls.add('key $provider ${cleanKey(raw)}');
+  Future<KeyResult> saveKey(String provider, String raw, {String? model, bool webSearch = false}) async {
+    calls.add(['key $provider ${cleanKey(raw)}', if (model != null) 'model $model web $webSearch'].join(' '));
+    this.provider = provider;
+    claudeModel = model ?? claudeModel;
     hasProvider = true;
     notifyListeners();
     return const KeyResult(ok: true, message: 'Key saved.');
@@ -116,6 +118,29 @@ class FakeAppState extends AppState {
   Future<void> useGemini() async {
     calls.add('use gemini');
     claudeCode = false;
+    provider = 'gemini';
+    notifyListeners();
+  }
+
+  @override
+  Future<void> chooseProvider(String name) async {
+    calls.add('provider $name');
+    provider = name;
+    claudeCode = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setClaudeModel(String model) async {
+    calls.add('model $model');
+    claudeModel = model;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setClaudeWebSearch(bool on) async {
+    calls.add('web search $on');
+    claudeWebSearch = on;
     notifyListeners();
   }
 
@@ -217,7 +242,11 @@ Future<AppServices> testServices({DateTime Function()? now, String githubClientI
   return AppServices(
     repo: Repository(await openIntbookDbForTests()),
     prompts: Prompts.fromStrings({}, {}),
-    models: const ModelsConfig(geminiCheap: 'lite', geminiWriter: 'flash', geminiDaily: {'lite': 500, 'flash': 20}),
+    models: const ModelsConfig(geminiCheap: 'lite', geminiWriter: 'flash', geminiDaily: {'lite': 500, 'flash': 20}, claudeModels: {
+      'claude-haiku-5-5': (name: 'Haiku 5.5', inPerM: 0.10, outPerM: 0.50),
+      'claude-sonnet-5-5': (name: 'Sonnet 5.5', inPerM: 2.0, outPerM: 10.0),
+      'claude-opus-5-5': (name: 'Opus 5.5', inPerM: 4.0, outPerM: 20.0),
+    }),
     keys: MemoryKeyStore(),
     now: now,
     githubClientId: githubClientId,

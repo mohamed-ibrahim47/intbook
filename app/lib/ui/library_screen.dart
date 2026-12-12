@@ -37,10 +37,20 @@ class LibraryScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: Icon(state.claudeCode ? Icons.terminal : state.hasProvider ? Icons.auto_awesome : Icons.key_off_outlined, color: theme.colorScheme.primary),
-              title: Text(state.claudeCode ? 'My Claude Code' : state.hasProvider ? 'Gemini (free)' : 'No AI key yet'),
+              title: Text(state.claudeCode
+                  ? 'My Claude Code'
+                  : !state.hasProvider
+                      ? 'No AI key yet'
+                      : state.provider == 'claude'
+                          ? 'Claude API · ${state.claudeModelName}'
+                          : 'Gemini (free)'),
               subtitle: Text(state.claudeCode
                   ? (!state.hasProvider ? 'Sign in to GitHub again in Settings.' : state.ccStatus.isEmpty ? 'intbook-library on GitHub · run /intbook next' : state.ccStatus)
-                  : state.hasProvider ? state.quotaLine : 'Open Settings to add one.'),
+                  : !state.hasProvider
+                      ? 'Open Settings to add one.'
+                      : state.provider == 'claude'
+                          ? state.spentLine
+                          : state.quotaLine),
             ),
           ),
           Card(
@@ -93,6 +103,8 @@ class _BookTile extends StatelessWidget {
               Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(book.paused ? 'Paused · $status' : status, style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              if (state.bookCostLine(book).isNotEmpty)
+                Text(state.bookCostLine(book), style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.primary)),
               const SizedBox(height: 8),
               ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: value, minHeight: 6)),
             ]),
