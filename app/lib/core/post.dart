@@ -130,6 +130,26 @@ class Quiz with _JsonEquality {
   Map<String, Object?> toJson() => {'question': question, 'options': options, 'answer': answer, 'explanation': explanation};
 }
 
+/// A web page a history post's answer used (design §5.4: 🌐 web, with links).
+class WebSource with _JsonEquality {
+  const WebSource({required this.title, required this.url});
+  final String title;
+  final String url;
+  factory WebSource.fromJson(Map j) => WebSource(title: _str(j, 'title', or: _str(j, 'url')), url: _str(j, 'url'));
+  @override
+  Map<String, Object?> toJson() => {'title': title, 'url': url};
+}
+
+/// 🌐 "Newer sources say …": the book's version stays; this note adds what changed since.
+class NewerNote with _JsonEquality {
+  const NewerNote({required this.text, this.url});
+  final String text;
+  final String? url;
+  factory NewerNote.fromJson(Map j) => NewerNote(text: _str(j, 'text'), url: j['url'] is String ? j['url'] as String : null);
+  @override
+  Map<String, Object?> toJson() => {'text': text, if (url != null) 'url': url};
+}
+
 class Post with _JsonEquality {
   const Post({
     required this.id,
@@ -145,6 +165,8 @@ class Post with _JsonEquality {
     this.scenes = const [],
     this.quiz,
     this.adds = false,
+    this.links = const [],
+    this.newer,
     required this.createdAt,
   });
 
@@ -165,6 +187,10 @@ class Post with _JsonEquality {
 
   /// "You've seen this; here's what this book adds."
   final bool adds;
+
+  /// History posts: the web pages behind the answer (empty → 💭 general knowledge).
+  final List<WebSource> links;
+  final NewerNote? newer;
   final DateTime createdAt;
 
   factory Post.fromJson(Map j) {
@@ -196,6 +222,8 @@ class Post with _JsonEquality {
       scenes: scenes,
       quiz: quiz,
       adds: j['adds'] == true,
+      links: [for (final l in _list(j['links'], 'links')) WebSource.fromJson(l)],
+      newer: j['newer'] is Map ? NewerNote.fromJson(j['newer'] as Map) : null,
       createdAt: created.toUtc(),
     );
   }
@@ -215,6 +243,8 @@ class Post with _JsonEquality {
         if (scenes.isNotEmpty) 'scenes': [for (final s in scenes) s.toJson()],
         if (quiz != null) 'quiz': quiz!.toJson(),
         if (adds) 'adds': true,
+        if (links.isNotEmpty) 'links': [for (final l in links) l.toJson()],
+        if (newer != null) 'newer': newer!.toJson(),
         'createdAt': createdAt.toUtc().toIso8601String(),
       };
 

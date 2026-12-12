@@ -80,6 +80,13 @@ class FakeAppState extends AppState {
   }
 
   @override
+  Future<void> setHistoryMode(bool on) async {
+    calls.add('history $on');
+    historyMode = on;
+    notifyListeners();
+  }
+
+  @override
   Future<void> setReelsMuted(bool muted) async {
     calls.add('mute $muted');
     reelsMuted = muted;

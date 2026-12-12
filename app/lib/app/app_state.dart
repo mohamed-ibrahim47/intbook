@@ -77,6 +77,9 @@ class AppState extends ChangeNotifier {
   MapModel? mapModel;
   String? mapBook;
   bool reelsMuted = false;
+
+  /// History mode (design §5.4): history cards join the feed. Setting `history` = '1'.
+  bool historyMode = false;
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -119,6 +122,8 @@ class AppState extends ChangeNotifier {
       for (final old in shownBefore) {
         final st = status[old.post.id];
         if (!active.containsKey(old.post.bookId) || (st != 'ready' && st != 'seen')) continue;
+        // History mode off: unseen history cards go, even on screen (the reader asked for that).
+        if (old.post.kind == PostKind.history && !historyMode && st != 'seen') continue;
         items.add(await item(old.post, seen: st == 'seen'));
       }
       final shown = {for (final i in items) i.post.id};
@@ -128,7 +133,8 @@ class AppState extends ChangeNotifier {
       return items;
     }
 
-    feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
+    historyMode = await repo.setting('history') == '1';
+    feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
     await _rebuildMap(map: map, books: rows);
@@ -340,6 +346,13 @@ class AppState extends ChangeNotifier {
     mapBook = bookId;
     await _rebuildMap();
     notifyListeners();
+  }
+
+  Future<void> setHistoryMode(bool on) async {
+    await services.repo.setSetting('history', on ? '1' : '0');
+    historyMode = on;
+    await refresh();
+    if (on) unawaited(fill());
   }
 
   Future<void> setReelsMuted(bool muted) async {

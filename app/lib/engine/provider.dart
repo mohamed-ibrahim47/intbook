@@ -2,6 +2,10 @@
 /// Claude Code mode's feed packs. Every answer is JSON matching the request's schema.
 library;
 
+import '../core/post.dart' show WebSource;
+
+export '../core/post.dart' show WebSource;
+
 enum ModelTier { cheap, writer }
 
 class AiRequest {
@@ -26,12 +30,7 @@ class AiRequest {
   final bool webSearch;
 }
 
-/// A web page a grounded answer used.
-class WebSource {
-  const WebSource({required this.title, required this.url});
-  final String title;
-  final String url;
-}
+
 
 class AiResponse {
   const AiResponse({

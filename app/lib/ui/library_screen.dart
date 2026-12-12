@@ -40,6 +40,15 @@ class LibraryScreen extends StatelessWidget {
               subtitle: Text(state.hasProvider ? state.quotaLine : 'Open Settings to add one.'),
             ),
           ),
+          Card(
+            child: SwitchListTile(
+              secondary: Icon(Icons.history_edu_outlined, color: theme.colorScheme.primary),
+              title: const Text('History mode'),
+              subtitle: const Text('Adds where ideas came from and why, with web sources when available.'),
+              value: state.historyMode,
+              onChanged: state.setHistoryMode,
+            ),
+          ),
           const SizedBox(height: 12),
           if (state.books.isEmpty)
             Padding(

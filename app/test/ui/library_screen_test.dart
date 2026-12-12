@@ -36,7 +36,7 @@ void main() {
   testWidgets('the switch pauses and resumes a book', (t) async {
     final s = FakeAppState(services, books: books);
     await t.pumpWidget(app(s));
-    await t.tap(find.byType(Switch).first);
+    await t.tap(find.byType(Switch).at(1)); // 0 is History mode
     await t.pump();
     expect(s.calls, contains('pause k true'));
   });

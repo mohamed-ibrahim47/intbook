@@ -255,6 +255,12 @@ class Repository {
     return {for (final r in rows) r['concept_id'] as String};
   }
 
+  /// Concepts with a post of one of [kinds] in any state but dropped.
+  Future<Set<String>> conceptsWith(List<PostKind> kinds) async {
+    final rows = await db.rawQuery("SELECT DISTINCT concept_id FROM posts WHERE status != 'dropped' AND kind IN (${_kinds(kinds)})");
+    return {for (final r in rows) r['concept_id'] as String};
+  }
+
   /// Marks a post seen; the first time its concept is seen, its quick check is scheduled.
   Future<void> markPostSeen(String postId, {DateTime? at}) => db.transaction((tx) async {
         final when = (at ?? DateTime.now()).toUtc();

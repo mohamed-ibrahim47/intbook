@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../app/app_state.dart';
@@ -82,6 +83,10 @@ class _SeenTrackerState extends State<SeenTracker> with WidgetsBindingObserver {
       VisibilityDetector(key: ValueKey('seen-${widget.id}'), onVisibilityChanged: _changed, child: widget.child);
 }
 
+/// Opens a history card's source in the browser. Replaced in tests.
+Future<bool> defaultOpenLink(Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+Future<bool> Function(Uri) openLink = defaultOpenLink;
+
 class PostCard extends StatelessWidget {
   const PostCard(this.item, {super.key});
 
@@ -103,11 +108,12 @@ class PostCard extends StatelessWidget {
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall!.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.8)),
             ),
-            if (p.adds)
+            if (p.adds || p.kind == PostKind.history)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(border: Border.all(color: scheme.primary), borderRadius: BorderRadius.circular(20)),
-                child: Text('What this book adds', style: theme.textTheme.labelSmall!.copyWith(color: scheme.primary)),
+                child: Text(p.kind == PostKind.history ? 'HISTORY' : 'What this book adds',
+                    style: theme.textTheme.labelSmall!.copyWith(color: scheme.primary)),
               ),
           ]),
           const SizedBox(height: 6),
@@ -115,7 +121,9 @@ class PostCard extends StatelessWidget {
           const SizedBox(height: 10),
           if (p.body.isNotEmpty) MarkdownLite(p.body),
           if (p.kind == PostKind.carousel) _Carousel(p.slides),
+          if (p.newer != null) _NewerNote(p.newer!),
           const SizedBox(height: 4),
+          if (p.kind == PostKind.history) _HistorySources(p) else
           Text('📖 ${item.bookTitle}${item.pages.isEmpty ? '' : ', ${item.pages}'}',
               style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
           // A Wrap, not a Row: with large text "This is wrong" moves to its own line instead of overflowing.
@@ -248,5 +256,66 @@ class _CarouselState extends State<_Carousel> {
       ]),
       const SizedBox(height: 8),
     ]);
+  }
+}
+
+/// 🌐 web with each source as a link, or 💭 general knowledge when the answer had no web lookup.
+class _HistorySources extends StatelessWidget {
+  const _HistorySources(this.p);
+  final Post p;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    if (p.links.isEmpty) return Text('💭 general knowledge', style: muted);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('🌐 web', style: muted),
+      for (final l in p.links) _Link(l.title, l.url),
+    ]);
+  }
+}
+
+class _Link extends StatelessWidget {
+  const _Link(this.label, this.url);
+  final String label;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: () => openLink(Uri.parse(url)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.primary, decoration: TextDecoration.underline)),
+      ),
+    );
+  }
+}
+
+/// The book's version stays; this box says what newer sources report (design §5.4).
+class _NewerNote extends StatelessWidget {
+  const _NewerNote(this.n);
+  final NewerNote n;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('🌐 Newer sources say', style: theme.textTheme.labelMedium!.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(n.text, style: theme.textTheme.bodyMedium),
+        if (n.url != null) _Link('Source', n.url!),
+      ]),
+    );
   }
 }
