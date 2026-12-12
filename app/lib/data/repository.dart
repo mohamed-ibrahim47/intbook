@@ -288,6 +288,21 @@ class Repository {
             conflictAlgorithm: ConflictAlgorithm.replace);
       });
 
+  /// Concept → chapter of its first unit (the learning path's topic).
+  Future<Map<String, int>> conceptChapters() async => {
+        for (final r in await db.rawQuery('''
+            SELECT c.id AS id, u.chapter AS chapter, MIN(cu.unit) AS first FROM concepts c
+            JOIN concept_units cu ON cu.concept_id = c.id
+            JOIN units u ON u.book_id = c.book_id AND u.idx = cu.unit
+            GROUP BY c.id'''))
+          r['id'] as String: r['chapter'] as int
+      };
+
+  /// '$bookId#$index' → chapter title.
+  Future<Map<String, String>> chapterTitles() async => {
+        for (final r in await db.query('chapters', columns: ['book_id', 'idx', 'title'])) '${r['book_id']}#${r['idx']}': r['title'] as String
+      };
+
   Future<Set<String>> passedConcepts() async =>
       {for (final r in await db.query('quiz_state', columns: ['concept_id'], where: 'passed = 1')) r['concept_id'] as String};
 
