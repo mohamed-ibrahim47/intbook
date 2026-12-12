@@ -187,9 +187,11 @@ Post kinds (mockup `post-types.html`):
 - **Free grounding check:** the writer must attach to each claim a short verbatim quote + page; the
   app checks the quote really appears in that page's extracted text (string match after normalising
   whitespace/hyphenation). Posts that fail are regenerated once, then dropped. No extra tokens.
-- **History posts:** web lookup with links where available (Gemini Google Search grounding; Claude
-  Code's own web search; Claude API web search only if the user enables it, since it's billed extra),
-  otherwise the AI's own knowledge, tagged. They are given what the book says about the concept and
+- **History posts:** web lookup with links where available (Claude Code's own web search; Claude API
+  web search only if the user enables it, since it's billed extra), otherwise the AI's own knowledge,
+  tagged. Gemini writes them from its own knowledge: Google's Search grounding terms allow grounded
+  results only shown with their Search Suggestions and never stored, and IntBook stores every card
+  (decided in M11). They are given what the book says about the concept and
   must not contradict it.
 - **Outdated book:** if a web lookup finds newer facts, keep the book's version and add a
   🌐 "Newer sources say … (link)" note. Never rewrite book content with web facts.

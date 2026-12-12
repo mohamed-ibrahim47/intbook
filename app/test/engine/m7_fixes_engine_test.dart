@@ -1,18 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:intbook/core/post.dart';
 import 'package:intbook/core/text_unit.dart';
 import 'package:intbook/data/database.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:intbook/engine/feed_filler.dart';
-import 'package:intbook/engine/gemini_provider.dart';
 import 'package:intbook/engine/history_writer.dart';
 import 'package:intbook/engine/prompts.dart';
 import 'package:intbook/engine/provider.dart';
-import 'package:intbook/engine/quota.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/fake_provider.dart';
@@ -82,40 +78,6 @@ void main() {
       final p = (await HistoryWriter(provider: fake, prompts: prompts, repo: repo).write([map.concepts['k:c0']!])).single;
       expect(p.links, [kip]);
     });
-
-    test('Gemini grounding supports become spans with their sources', () async {
-      final quota = QuotaPlanner(repo, provider: 'gemini', dailyRequests: {lite: 500, flash: 20}, now: () => DateTime.utc(2026, 12, 12, 12));
-      final g = GeminiProvider(
-          apiKey: 'k',
-          models: {ModelTier.cheap: lite, ModelTier.writer: flash},
-          quota: quota,
-          backoff: (_) => Duration.zero,
-          client: MockClient((_) async => http.Response(
-              jsonEncode({
-                'candidates': [
-                  {
-                    'content': {
-                      'parts': [
-                        {'text': '{"items":[]}'}
-                      ]
-                    },
-                    'groundingMetadata': {
-                      'groundingChunks': [
-                        {'web': {'uri': kip.url, 'title': kip.title}},
-                        {'web': {'uri': compaction.url, 'title': compaction.title}},
-                      ],
-                      'groundingSupports': [
-                        {'segment': {'startIndex': 0, 'endIndex': 5, 'text': 'about compaction'}, 'groundingChunkIndices': [1]},
-                      ],
-                    },
-                  }
-                ],
-              }),
-              200)));
-      final res = await g.complete(const AiRequest(task: 'write_history', system: 'S', user: 'U', schema: {}, tier: ModelTier.writer, webSearch: true));
-      expect(res.spans.single.text, 'about compaction');
-      expect(res.spans.single.sources, [compaction]);
-    });
   });
 
   group('I-2: a concept that never gets a history card is given up', () {
@@ -132,45 +94,6 @@ void main() {
       final last = FakeProvider({});
       await filler(last).fill();
       expect(last.requests, isEmpty);
-    });
-  });
-
-  group('I-5: a daily limit on a grounded call does not use up the writer model', () {
-    test('retried without search; the model stays usable', () async {
-      final quota = QuotaPlanner(repo, provider: 'gemini', dailyRequests: {lite: 500, flash: 20}, now: () => DateTime.utc(2026, 12, 12, 12));
-      final bodies = <Map>[];
-      final g = GeminiProvider(
-          apiKey: 'k',
-          models: {ModelTier.cheap: lite, ModelTier.writer: flash},
-          quota: quota,
-          backoff: (_) => Duration.zero,
-          client: MockClient((r) async {
-            bodies.add(jsonDecode(r.body) as Map);
-            if (bodies.length == 1) {
-              return http.Response(
-                  jsonEncode({
-                    'error': {
-                      'code': 429,
-                      'message': 'Quota exceeded for search grounding',
-                      'details': [
-                        {
-                          '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
-                          'violations': [
-                            {'quotaId': 'SearchGroundingRequestsPerDayPerProject'}
-                          ]
-                        }
-                      ]
-                    }
-                  }),
-                  429);
-            }
-            return http.Response(jsonEncode({'candidates': [{'content': {'parts': [{'text': '{"items":[]}'}]}}]}), 200);
-          }));
-      final res = await g.complete(const AiRequest(task: 'write_history', system: 'S', user: 'U', schema: {}, tier: ModelTier.writer, webSearch: true));
-      expect(res.sources, isEmpty);
-      expect(bodies, hasLength(2));
-      expect(bodies[1].containsKey('tools'), isFalse);
-      expect(await quota.canSpend(flash, Purpose.posts), isTrue);
     });
   });
 }
