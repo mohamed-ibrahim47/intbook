@@ -316,7 +316,20 @@ class AppState extends ChangeNotifier {
   /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.
   /// The rewrite takes the old card's place. Returns one line for the reader.
   Future<String> flag(String postId, String note) async {
+    // Taken before any await: a second flag while the rewrite runs saves its note only (M7 review I-3).
+    final first = _rewriting.add(postId);
     await services.repo.addFlag(postId, note);
+    if (!first) return 'Already rewriting this post. Your note is saved.';
+    try {
+      return await _rewrite(postId, note);
+    } finally {
+      _rewriting.remove(postId);
+    }
+  }
+
+  final _rewriting = <String>{};
+
+  Future<String> _rewrite(String postId, String note) async {
     final provider = await services.provider();
     if (provider == null) {
       await refresh();

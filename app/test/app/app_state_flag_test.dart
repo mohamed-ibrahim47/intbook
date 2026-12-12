@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intbook/app/app_state.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/services.dart';
+import 'package:intbook/core/post.dart';
 import 'package:intbook/data/database.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:intbook/engine/post_writer.dart';
@@ -50,6 +51,35 @@ void main() {
     expect(s.feed.map((f) => f.post.conceptId), ['k:leader', 'k:follower']);
     expect(s.feed.first.post.id, isNot(old));
     expect(await repo.flags(old), ['This mixes up leaders and followers']);
+  });
+
+  test('I-3: flagging a post again while it is being rewritten does not start a second rewrite', () async {
+    final fake = FakeProvider({'write_posts': [answer([item('k:leader', 1, leaderQuote)])]});
+    final s = await state(fake);
+    final old = s.feed.first.post.id;
+    final results = await Future.wait([s.flag(old, 'one'), s.flag(old, 'two')]);
+    expect(results, [fixedMessage, 'Already rewriting this post. Your note is saved.']);
+    expect(fake.requests, hasLength(1));
+    expect(s.feed.where((f) => f.post.conceptId == 'k:leader'), hasLength(1));
+    expect(await repo.flags(old), ['one', 'two']);
+  });
+
+  test('I-3: replacing an already replaced post is a no-op', () async {
+    final s = await state(null);
+    final old = s.feed.first.post;
+    Post copy(String id) => Post.fromJson({...old.toJson(), 'id': id});
+    await repo.replacePost(old.id, copy('new-1'));
+    await repo.replacePost(old.id, copy('new-2'));
+    expect((await repo.postStatuses(['new-1', 'new-2'])).keys, ['new-1']);
+  });
+
+  test('I-4: a saved post stays saved after it is rewritten', () async {
+    final s = await state(FakeProvider({'write_posts': [answer([item('k:leader', 1, leaderQuote)])]}));
+    final old = s.feed.first.post.id;
+    await s.toggleSave(old);
+    await s.flag(old, 'wrong');
+    expect(s.feed.first.saved, isTrue);
+    expect(await repo.savedPostIds(), {s.feed.first.post.id});
   });
 
   test('without an AI service the note is saved and the post stays', () async {

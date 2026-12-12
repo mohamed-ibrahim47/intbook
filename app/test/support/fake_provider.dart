@@ -2,7 +2,7 @@ import 'package:intbook/engine/provider.dart';
 
 /// Scripted AI: returns the answers for each task in order and records every request.
 class FakeProvider implements AiProvider {
-  FakeProvider(Map<String, List<String>> answersByTask, {this.quotaOnCall, DateTime? quotaResetsAt, this.webSources = const []})
+  FakeProvider(Map<String, List<String>> answersByTask, {this.quotaOnCall, DateTime? quotaResetsAt, this.webSources = const [], this.webSpans = const []})
       : _answers = {for (final e in answersByTask.entries) e.key: List.of(e.value)},
         quotaResetsAt = quotaResetsAt ?? DateTime.utc(2026, 12, 11, 8);
 
@@ -15,6 +15,7 @@ class FakeProvider implements AiProvider {
 
   /// Returned as [AiResponse.sources] for web-search requests.
   final List<WebSource> webSources;
+  final List<GroundedSpan> webSpans;
 
   @override
   String get id => 'fake';
@@ -33,7 +34,8 @@ class FakeProvider implements AiProvider {
         model: 'fake-${r.tier.name}',
         inputTokens: r.user.length ~/ 4,
         outputTokens: json.length ~/ 4,
-        sources: r.webSearch ? webSources : const []);
+        sources: r.webSearch ? webSources : const [],
+        spans: r.webSearch ? webSpans : const []);
   }
 
   @override

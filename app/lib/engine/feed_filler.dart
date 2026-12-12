@@ -182,10 +182,27 @@ class FeedFiller {
             for (final c in map.concepts.values)
               if (ready.contains(c.bookId) && taught.contains(c.id) && !done.contains(c.id)) c
           ]..sort((a, b) => a.bookId != b.bookId ? a.bookId.compareTo(b.bookId) : a.firstUnit.compareTo(b.firstUnit));
-          try {
-            await _history.write(todo.take(want < conceptsPerWrite ? want : conceptsPerWrite).toList());
-          } on ProviderError catch (e) {
-            failed('writing history: ', e);
+          final batch = <Concept>[];
+          for (final c in todo) {
+            if (batch.length >= (want < conceptsPerWrite ? want : conceptsPerWrite)) break;
+            // A concept the model keeps skipping is given up, so it can't block history (M7 review I-2).
+            if ((int.tryParse(await repo.setting('historyfail:${c.id}') ?? '') ?? 0) >= maxWriteFailures) continue;
+            batch.add(c);
+          }
+          if (batch.isNotEmpty) {
+            try {
+              final made = {for (final p in await _history.write(batch)) p.conceptId};
+              for (final c in batch) {
+                if (!made.contains(c.id)) await _failure('historyfail:${c.id}');
+              }
+            } on ProviderError catch (e) {
+              failed('writing history: ', e);
+              if (!e.transient) {
+                for (final c in batch) {
+                  await _failure('historyfail:${c.id}');
+                }
+              }
+            }
           }
         }
       }

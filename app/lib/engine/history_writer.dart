@@ -43,7 +43,8 @@ class HistoryWriter {
     }
     if (items == null) throw ProviderError('$historyTask answer was not valid');
 
-    final links = res!.sources;
+    final answer = res!;
+    final asked = items.keys.where(wanted.containsKey).length;
     final base = _now().toUtc();
     final posts = <Post>[];
     for (final e in items.entries) {
@@ -51,6 +52,7 @@ class HistoryWriter {
       final item = e.value;
       if (c == null || item['body'] is! String || (item['body'] as String).trim().isEmpty) continue;
       final at = base.add(Duration(microseconds: posts.length));
+      final links = asked == 1 ? answer.sources : _linksFor('${item['title'] ?? ''} ${item['body']}', answer.spans);
       posts.add(Post(
         id: '${c.id}#history#${at.microsecondsSinceEpoch}',
         conceptId: c.id,
@@ -69,6 +71,31 @@ class HistoryWriter {
     }
     await repo.savePosts(posts);
     return posts;
+  }
+
+  /// Sources whose supported text is part of this card (several cards share one grounded answer, so
+  /// the answer's sources are not all about every card — M7 review I-1).
+  static List<WebSource> _linksFor(String card, List<GroundedSpan> spans) {
+    String norm(String s) => s.replaceAll(RegExp(r'\\[nrt]'), ' ').replaceAll(RegExp(r'[\\"*_`]'), '').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+    final text = norm(card);
+    bool inCard(String span) {
+      final words = norm(span).split(' ').where((w) => w.isNotEmpty).toList();
+      if (words.isEmpty) return false;
+      if (words.length <= 6) return text.contains(words.join(' '));
+      for (var i = 0; i + 6 <= words.length; i++) {
+        if (text.contains(words.sublist(i, i + 6).join(' '))) return true;
+      }
+      return false;
+    }
+
+    final out = <String, WebSource>{};
+    for (final s in spans) {
+      if (!inCard(s.text)) continue;
+      for (final w in s.sources) {
+        if (out.length < 5) out.putIfAbsent(w.url, () => w);
+      }
+    }
+    return out.values.toList();
   }
 
   NewerNote? _newer(Object? raw) {

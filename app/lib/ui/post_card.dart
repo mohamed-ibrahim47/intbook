@@ -171,7 +171,8 @@ Future<void> showFlagDialog(BuildContext context, String postId) async {
   final note = await showDialog<String>(context: context, builder: (_) => const _FlagDialog());
   if (note == null || note.trim().isEmpty) return;
   // A rewrite takes a few seconds: say so, then show how it went.
-  if (state.hasProvider) messenger?.showSnackBar(const SnackBar(content: Text('Rewriting from the book…')));
+  // Long enough to outlast the rewrite (often 10-30 s); hidden as soon as the result arrives.
+  if (state.hasProvider) messenger?.showSnackBar(const SnackBar(content: Text('Rewriting from the book…'), duration: Duration(minutes: 2)));
   final result = await state.flag(postId, note.trim());
   messenger
     ?..hideCurrentSnackBar()

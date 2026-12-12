@@ -238,8 +238,11 @@ class Repository {
   }
 
   /// "This is wrong" fixed: the old post is kept as `flagged`, the replacement stored in one step.
+  /// Only a live post (ready, seen or held) is replaced, once; its bookmark moves to the replacement.
   Future<void> replacePost(String oldId, Post replacement) => db.transaction((tx) async {
-        await tx.update('posts', {'status': 'flagged'}, where: 'id = ?', whereArgs: [oldId]);
+        final old = await tx.query('posts', columns: ['saved'], where: "id = ? AND status IN ('ready','seen','held')", whereArgs: [oldId]);
+        if (old.isEmpty) return;
+        await tx.update('posts', {'status': 'flagged', 'saved': 0}, where: 'id = ?', whereArgs: [oldId]);
         await tx.insert(
             'posts',
             {
@@ -250,6 +253,7 @@ class Repository {
               'status': replacement.kind == PostKind.quiz ? 'held' : 'ready',
               'json': jsonEncode(replacement.toJson()),
               'created_at': sortableTime(replacement.createdAt),
+              'saved': old.single['saved'] ?? 0,
             },
             conflictAlgorithm: ConflictAlgorithm.replace);
       });

@@ -49,6 +49,10 @@
   "⚠ This is wrong" rewrites the post from its pages with the note (strict prompt), the rewrite takes the old
   card's place and the old one is kept as `flagged`; a failed rewrite keeps the old post. Also fixed: post
   times stored fixed-width so feed order holds at whole milliseconds.
+- 2026-12-12: M7 merged to `main` after the final review (5 Important fixed: per-card 🌐 sources from grounding
+  supports, history concepts given up after 3 misses, one rewrite per post at a time, bookmark moves to the
+  rewrite, a grounded per-day 429 no longer uses up the writer model; 11 Minor deferred). M8 next:
+  `docs/superpowers/plans/2026-12-12-m8-onboarding-settings-export.md`.
 - **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
   installed). Add a version bump + migrations before any APK reaches a phone.
 
@@ -102,6 +106,11 @@
   the map nodes; Path topics don't name their book and books sort by id; "2 books" is fixed for 3+ links;
   centring edge cases (resize, filter to a far column); empty state for a filtered book with no concepts;
   review test gaps (minor 7); light-theme contrast of the quiz green #2EB67D (~2.6:1 on white).
+- M7: seeing a history card counts its concept as seen; history comes from the first book (by id) for a long
+  time; a rewrite uses today's language, not the post's; an "adds" rewrite may use an unseen twin; "Rewriting…"
+  shown for history cards; link opening has no guard; `newer.url` not checked against sources; grounding links
+  are Google redirect URLs (check display terms before release); `extractJson` vs braces in prose; small RTL
+  leftovers. **Before M11:** remove the committed `app/test/ui/failures/*.png` and git-ignore that folder.
 
 ## Spike findings
 

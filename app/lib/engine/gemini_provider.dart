@@ -93,6 +93,13 @@ class GeminiProvider implements AiProvider {
       }
       if (res.statusCode == 429) {
         final info = _QuotaInfo.from(res.body);
+        if (info.perDay && grounded) {
+          // Search grounding has its own daily limit: a per-day 429 on a grounded call may be that one.
+          // Answer without search instead of marking the writer model used up (M7 review I-5); if it was
+          // the model's own limit, the ungrounded retry hits it again and marks it then.
+          grounded = false;
+          continue;
+        }
         if (info.perDay) {
           await quota.markExhausted(model);
           throw QuotaExhausted(model, quota.nextReset());
@@ -133,20 +140,36 @@ class GeminiProvider implements AiProvider {
     }
     final usage = (j['usageMetadata'] as Map?) ?? const {};
     final chunks = ((candidates?.firstOrNull as Map?)?['groundingMetadata'] as Map?)?['groundingChunks'] as List? ?? const [];
+    final byIndex = <WebSource?>[
+      for (final c in chunks)
+        switch ((c as Map?)?['web']) {
+          {'uri': final String uri} when uri.isNotEmpty => WebSource(title: ((c!['web'] as Map)['title'] as String?) ?? uri, url: uri),
+          _ => null,
+        }
+    ];
     final sources = <String, WebSource>{};
-    for (final c in chunks) {
-      final web = (c as Map?)?['web'] as Map?;
-      final uri = web?['uri'];
-      if (uri is String && uri.isNotEmpty && sources.length < 5) {
-        sources.putIfAbsent(uri, () => WebSource(title: (web!['title'] as String?) ?? uri, url: uri));
-      }
+    for (final s in byIndex.nonNulls) {
+      if (sources.length < 5) sources.putIfAbsent(s.url, () => s);
     }
+    final supports = ((candidates?.firstOrNull as Map?)?['groundingMetadata'] as Map?)?['groundingSupports'] as List? ?? const [];
+    final spans = <GroundedSpan>[
+      for (final s in supports)
+        if (s is Map && (s['segment'] as Map?)?['text'] is String)
+          GroundedSpan(
+            text: (s['segment'] as Map)['text'] as String,
+            sources: [
+              for (final i in (s['groundingChunkIndices'] as List? ?? const []))
+                if (i is int && i >= 0 && i < byIndex.length && byIndex[i] != null) byIndex[i]!
+            ],
+          )
+    ];
     final out = AiResponse(
       json: text,
       model: model,
       inputTokens: (usage['promptTokenCount'] as int?) ?? 0,
       outputTokens: ((usage['candidatesTokenCount'] as int?) ?? 0) + ((usage['thoughtsTokenCount'] as int?) ?? 0),
       sources: sources.values.toList(),
+      spans: spans,
     );
     await quota.record(out);
     return out;

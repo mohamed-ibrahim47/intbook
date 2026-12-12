@@ -39,12 +39,23 @@ class AiResponse {
     required this.inputTokens,
     required this.outputTokens,
     this.sources = const [],
+    this.spans = const [],
   });
 
   final String json;
   final String model;
   final int inputTokens;
   final int outputTokens;
+  final List<WebSource> sources;
+
+  /// Which parts of the answer text each source supports (grounded answers).
+  final List<GroundedSpan> spans;
+}
+
+/// A piece of a grounded answer and the web pages behind it.
+class GroundedSpan {
+  const GroundedSpan({required this.text, required this.sources});
+  final String text;
   final List<WebSource> sources;
 }
 
