@@ -129,6 +129,9 @@ class AppState extends ChangeNotifier {
   String? claudeModel;
   String spentLine = '';
 
+  /// Claude API mode: history cards may search the web (billed extra; setting `claude_web_search`).
+  bool claudeWebSearch = false;
+
   /// Claude Code mode (setting `provider` = claude_code): the reader's Claude Code writes, the app syncs.
   bool claudeCode = false;
 
@@ -142,6 +145,7 @@ class AppState extends ChangeNotifier {
     provider = await services.providerName();
     claudeCode = provider == 'claude_code';
     claudeModel = await repo.setting('claude_model');
+    claudeWebSearch = await repo.setting('claude_web_search') == '1';
     spentLine = provider == 'claude' ? await _spentLine() : '';
     final unitCounts = await repo.unitCounts();
     hasProvider = claudeCode ? await services.librarySync() != null : await services.provider() != null;
@@ -414,16 +418,31 @@ class AppState extends ChangeNotifier {
   }
 
   /// Back to Gemini (the GitHub sign-in and the repo stay, for later).
-  Future<void> useGemini() async {
-    await services.repo.setSetting('provider', 'gemini');
+  Future<void> useGemini() => chooseProvider('gemini');
+
+  /// Writes with 'gemini' or 'claude' from now on; each keeps its own key, so switching back needs no
+  /// new key. With no key yet, hasProvider is false and Settings shows that service's key setup.
+  Future<void> chooseProvider(String name) async {
+    await services.repo.setSetting('provider', name);
     await refresh();
+  }
+
+  Future<void> setClaudeModel(String model) async {
+    await services.repo.setSetting('claude_model', model);
+    await refresh();
+  }
+
+  Future<void> setClaudeWebSearch(bool on) async {
+    await services.repo.setSetting('claude_web_search', on ? '1' : '0');
+    claudeWebSearch = on;
+    notifyListeners();
   }
 
   /// What the reader sees when the last fill failed.
   String get errorText {
     final last = lastFill;
     if (last == null) return '';
-    if (last.keyRejected) return 'Gemini refused the API key. Check it in Library › Settings.';
+    if (last.keyRejected) return '${provider == 'claude' ? 'Claude' : 'Gemini'} refused the API key. Check it in Library › Settings.';
     if (last.errors.isEmpty) return '';
     final first = last.errors.first;
     return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. Pull down to try again.';
@@ -563,21 +582,30 @@ class AppState extends ChangeNotifier {
   }
 
   /// Checks [raw] with a zero-token call and saves it only when the provider accepts it.
-  Future<KeyResult> saveKey(String provider, String raw) async {
+  /// Checks a key with its service (no tokens spent) and saves it. Claude needs a [model] picked.
+  Future<KeyResult> saveKey(String provider, String raw, {String? model, bool webSearch = false}) async {
     final key = cleanKey(raw);
+    final claude = provider == 'claude';
+    if (claude && model == null) return const KeyResult(ok: false, message: 'Pick a model first.');
     if (key.isEmpty) return const KeyResult(ok: false, message: 'Paste your key first.');
+    final who = claude ? 'Anthropic' : 'Google';
     final bool accepted;
     try {
-      accepted = await services.geminiFor(key).validateKey();
+      accepted = await (claude ? services.claudeFor(key, model!).validateKey() : services.geminiFor(key).validateKey());
     } on ProviderError catch (e) {
       return KeyResult(
           ok: false,
-          message: e.transient
-              ? "Couldn't reach Google. Check the connection and try again."
-              : 'Google could not check the key right now. Try again in a minute.');
+          message: e.transient ? "Couldn't reach $who. Check the connection and try again." : '$who could not check the key right now. Try again in a minute.');
     }
-    if (!accepted) return const KeyResult(ok: false, message: 'Google did not accept this key. Copy it again from AI Studio.');
+    if (!accepted) {
+      return KeyResult(
+          ok: false, message: claude ? 'Anthropic did not accept this key. Copy it again from the Claude Console.' : 'Google did not accept this key. Copy it again from AI Studio.');
+    }
     await services.keys.write(provider, key);
+    if (claude) {
+      await services.repo.setSetting('claude_model', model!);
+      await services.repo.setSetting('claude_web_search', webSearch ? '1' : '0');
+    }
     await services.repo.setSetting('provider', provider);
     await refresh();
     unawaited(fill());

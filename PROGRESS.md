@@ -69,6 +69,14 @@
   **User step before release:** register a GitHub OAuth App (device flow enabled) and put its public
   client id in `app/lib/sync/github_config.dart`; until then "My Claude Code" shows "Needs setup at release".
   Not yet run against real GitHub or a real Claude Code session (needs the client id).
+- 2026-12-12: **M10 built** (branch `m10-claude-api`): Claude API key. `lib/engine/claude_provider.dart`
+  (Messages API, schema in the system prompt, effort low for the cheap tier and medium for the writer,
+  server-side refusal fallback except on Haiku, web search for history cards only when the reader turns it
+  on, retries on 429/529/5xx, usage recorded per model and month); `engine/models.json` lists Haiku 5.5,
+  Sonnet 5.5 and Opus 5.5 with prices. Key setup: Console link, "billed separately" line, model picker
+  with ≈ cost per 300-page book and no default, web-search switch; Settings and onboarding can pick it,
+  Settings shows the model with Change model. Library shows "≈ $X spent this month" and, for books still
+  being read, "≈ $X to read with <model>" (`lib/core/cost.dart`). Not yet run against the live API.
 - M9 review deferred minors: a push racing Claude Code's push to the default branch fails that sync
   (422, no retry); no retry if the ref isn't ready right after repo creation; the skill doesn't say
   `git pull` first on a PC; non-GitHub errors don't update the sync line, and every 403 reads as rate
