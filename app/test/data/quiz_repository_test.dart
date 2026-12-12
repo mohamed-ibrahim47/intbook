@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intbook/core/post.dart';
-import 'package:intbook/core/text_unit.dart';
 import 'package:intbook/data/database.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

@@ -11,8 +11,12 @@ import 'services.dart';
 
 /// A ready post plus what the card shows around it.
 class FeedItem {
-  const FeedItem({required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false});
+  const FeedItem(
+      {required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false, this.answered});
   final bool seen;
+
+  /// Quick checks: the option the reader picked (null until answered).
+  final int? answered;
 
   final Post post;
   final String bookTitle;
@@ -56,6 +60,11 @@ class AppState extends ChangeNotifier {
   List<FeedItem> feed = const [];
   List<BookRow> books = const [];
   List<FeedItem> reels = const [];
+
+  /// Quick checks due today, shown above the posts. An answered one stays (with its result) until
+  /// Continue.
+  List<FeedItem> checks = const [];
+  final _answers = <String, int>{};
   bool reelsMuted = false;
   String quotaLine = '';
   bool hasProvider = false;
@@ -111,6 +120,17 @@ class AppState extends ChangeNotifier {
     feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
+    final kept = [
+      for (final c in checks)
+        if (_answers.containsKey(c.post.id) && active.containsKey(c.post.bookId))
+          FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: _answers[c.post.id])
+    ];
+    final keptIds = {for (final c in kept) c.post.id};
+    checks = [
+      ...kept,
+      for (final q in await repo.dueQuizzes(services.now()))
+        if (!keptIds.contains(q.id) && active.containsKey(q.bookId)) await item(q),
+    ];
     quotaLine = await _quotaLine();
     notifyListeners();
   }
@@ -136,7 +156,7 @@ class AppState extends ChangeNotifier {
   }
 
   FeedBlock get block {
-    if (feed.isNotEmpty) return FeedBlock.none;
+    if (feed.isNotEmpty || checks.isNotEmpty) return FeedBlock.none;
     if (!hasProvider) return FeedBlock.noProvider;
     final active = books.where((b) => !b.paused).toList();
     if (active.isEmpty) return FeedBlock.noBooks;
@@ -229,6 +249,22 @@ class AppState extends ChangeNotifier {
 
   Future<void> flag(String postId, String note) async {
     await services.repo.addFlag(postId, note);
+    await refresh();
+  }
+
+  /// Answers a quick check: moves its Leitner box (passed when correct) and keeps the card with its result.
+  Future<void> answer(String postId, int option) async {
+    final c = checks.where((c) => c.post.id == postId).firstOrNull;
+    if (c == null || c.post.quiz == null || _answers.containsKey(postId)) return;
+    await services.repo.recordAnswer(c.post.conceptId, option == c.post.quiz!.answer, services.now());
+    _answers[postId] = option;
+    await refresh();
+  }
+
+  /// "Continue" after a check.
+  Future<void> dismissCheck(String postId) async {
+    _answers.remove(postId);
+    checks = [for (final c in checks) if (c.post.id != postId) c];
     await refresh();
   }
 
