@@ -40,8 +40,15 @@ class FakeRemote extends GitHubRepo {
     return branches[branch]!.map((k, v) => MapEntry(k, sha(v)));
   }
 
+  /// The next n blob reads fail as if offline.
+  int failBlobs = 0;
+
   @override
   Future<List<int>> blob(String s) async {
+    if (failBlobs > 0) {
+      failBlobs--;
+      throw GitHubError("Couldn't reach GitHub. Check the connection and try again.");
+    }
     blobReads.add(s);
     for (final b in branches.values) {
       for (final v in b.values) {
@@ -115,7 +122,7 @@ void main() {
       expect(progress['written'], ['k:leader']);
       expect((progress['quiz'] as List).single, containsPair('concept', 'k:leader'));
       expect(pushed('state/flags.json')['flags'], [
-        {'postId': 'k:leader#text', 'conceptId': 'k:leader', 'note': 'the page says three replicas'}
+        {'postId': 'k:leader#text', 'conceptId': 'k:leader', 'kind': 'text', 'note': 'the page says three replicas'}
       ]);
       expect(remote.commits.last.keys, isNot(contains('books/k/pages.jsonl')));
     });
@@ -145,7 +152,7 @@ void main() {
       expect((await repo.readyPosts(kinds: const [PostKind.text])).map((p) => p.id), ['k:leader#text']);
       await sync.push();
       expect(pushed('state/flags.json')['rejected'], [
-        {'postId': 'k:follower#text', 'conceptId': 'k:follower', 'reason': 'quote'}
+        {'postId': 'k:follower#text', 'conceptId': 'k:follower', 'kind': 'text', 'reason': 'quote'}
       ]);
     });
 
@@ -201,6 +208,112 @@ void main() {
       final r = await sync.pull();
       expect(r.errors.single, contains('books/zz/map.json'));
       expect(FeedPackError, isNotNull);
+    });
+  });
+
+  group('M9 review fixes', () {
+    Post textPost(String concept, {List<int> units = const [1], PostKind kind = PostKind.text, String title = '', String suffix = ''}) {
+      final p = post('k', concept, units, kind: kind);
+      return Post(id: '${p.id}$suffix', conceptId: p.conceptId, bookId: 'k', kind: kind, language: 'en', source: SourceLabel.book,
+          citations: p.citations, title: title.isEmpty ? concept : title, body: 'b', createdAt: p.createdAt,
+          slides: kind == PostKind.carousel ? const [Slide(caption: 'a'), Slide(caption: 'b')] : const [],
+          quiz: kind == PostKind.quiz ? const Quiz(question: 'q', options: ['x', 'y'], answer: 0, explanation: 'e') : null);
+    }
+
+    Map<String, Object?> onMain(String path) => jsonDecode(utf8.decode(remote.branches['main']![path]!)) as Map<String, Object?>;
+
+    test('C1: a map that came on a claude/... branch is pushed to main, so the next session reuses it', () async {
+      remote.put('claude/a', 'books/k/map.json', mapJson('k'));
+      await sync.pull();
+      await sync.push();
+      final map = onMain('books/k/map.json');
+      expect([for (final c in map['concepts'] as List) (c as Map)['id']], unorderedEquals(['k:leader', 'k:follower']));
+    });
+
+    test('C1: a map built in the app (Gemini) is pushed too', () async {
+      await repo.saveChapterConcepts('k', 0, const [RawConcept(name: 'Leader', summary: 's', prerequisites: [], units: [1])]);
+      await sync.push();
+      expect([for (final c in onMain('books/k/map.json')['concepts'] as List) (c as Map)['id']], ['k:leader']);
+    });
+
+    test('C1: a second, different map never removes the concepts the phone already has', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      await sync.pull();
+      remote.put('claude/b', 'books/k/map.json', {
+        ...mapJson('k'),
+        'concepts': [
+          {'id': 'k:leader replica', 'name': 'Leader replica', 'summary': 's', 'units': [1], 'prerequisites': <String>[]}
+        ],
+      });
+      await sync.pull();
+      expect((await repo.loadMap()).concepts.keys, containsAll(['k:leader', 'k:follower', 'k:leader replica']));
+    });
+
+    test('I1: a network error while reading a pack changes nothing, and the next pull gets it', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      await sync.pull();
+      remote.put('main', 'feed/p.json', postsFileToJson('p', [textPost('leader')]));
+      remote.failBlobs = 1;
+      await expectLater(sync.pull(), throwsA(isA<GitHubError>()));
+      final r = await sync.pull();
+      expect(r.imported, 1);
+    });
+
+    test('I2: a pack that arrives again as a different file leaves read and saved posts alone', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      remote.put('main', 'feed/p.json', postsFileToJson('p', [textPost('leader')]));
+      await sync.pull();
+      await repo.markPostSeen('k:leader#text', at: DateTime.utc(2026, 12, 12, 9));
+      await repo.toggleSaved('k:leader#text');
+      remote.put('claude/x', 'feed/p.json', postsFileToJson('p', [textPost('leader', title: 'Typo fixed')]));
+      await sync.pull();
+      expect((await repo.postStatuses(['k:leader#text']))['k:leader#text'], 'seen');
+      expect(await repo.savedPostIds(), {'k:leader#text'});
+      expect((await repo.postById('k:leader#text'))!.title, 'leader');
+    });
+
+    test('I3: a failed quick check stays listed when the text post of the same concept passes', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      final badQuiz = textPost('leader', kind: PostKind.quiz);
+      remote.put('main', 'feed/p.json', postsFileToJson('p', [
+        textPost('leader'),
+        Post(id: badQuiz.id, conceptId: badQuiz.conceptId, bookId: 'k', kind: PostKind.quiz, language: 'en', source: SourceLabel.book,
+            citations: const [Citation(bookId: 'k', unit: 1, quote: 'words that are not anywhere on that page')], title: 'q', body: '',
+            createdAt: badQuiz.createdAt, quiz: badQuiz.quiz),
+      ]));
+      await sync.pull();
+      await sync.push();
+      expect([for (final r in onMain('state/flags.json')['rejected'] as List) (r as Map)['postId']], ['k:leader#quiz']);
+    });
+
+    test('I4: posts keep the pack order (Claude\'s learning order), not the alphabet', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      remote.put('main', 'feed/p.json', postsFileToJson('p', [textPost('leader'), textPost('follower', units: [2])]));
+      await sync.pull();
+      expect((await repo.readyPosts(kinds: const [PostKind.text])).map((p) => p.conceptId), ['k:leader', 'k:follower']);
+    });
+
+    test('I9: progress lists the concepts that already have a history card', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      await sync.pull();
+      await repo.savePosts([Post(id: 'k:leader#history#1', conceptId: 'k:leader', bookId: 'k', kind: PostKind.history, language: 'en',
+          source: SourceLabel.general, citations: const [], title: 'h', body: 'b', createdAt: DateTime.utc(2026, 12, 12))]);
+      await sync.push();
+      expect(onMain('state/progress.json')['history'], ['k:leader']);
+    });
+
+    test('I10: flags say the kind; a flagged text post rewritten as a carousel is replaced', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      remote.put('main', 'feed/1.json', postsFileToJson('1', [textPost('leader')]));
+      await sync.pull();
+      await repo.addFlag('k:leader#text', 'wrong');
+      await sync.push();
+      expect((onMain('state/flags.json')['flags'] as List).single, containsPair('kind', 'text'));
+      remote.put('main', 'feed/2.json', postsFileToJson('2', [textPost('leader', kind: PostKind.carousel, suffix: '#2')]));
+      await sync.pull();
+      expect((await repo.postStatuses(['k:leader#text']))['k:leader#text'], 'flagged');
+      await sync.push();
+      expect(onMain('state/flags.json')['flags'], isEmpty);
     });
   });
 }

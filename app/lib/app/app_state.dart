@@ -351,12 +351,18 @@ class AppState extends ChangeNotifier {
       final token = await pollDeviceFlow(services.githubClientId, code, client: services.httpClient, wait: wait);
       final owner = await GitHubRepo.viewer(token, client: services.httpClient);
       final remote = GitHubRepo(token: token, owner: owner, name: libraryRepoName, client: services.httpClient);
-      await remote.createPrivate();
+      final made = await remote.createPrivate();
       final template = await services.loadTemplate();
-      await remote.commitFiles({for (final e in template.entries) e.key: utf8.encode(e.value)}, 'IntBook library template');
+      await remote.commitFiles({for (final e in template.entries) e.key: utf8.encode(e.value)}, 'IntBook library template', branch: made.branch);
+      final repo = services.repo;
+      if (made.created || await repo.setting('cc:owner') != owner) {
+        // A new (or another account's) repo has none of the books, maps or state: send everything again.
+        await repo.db.delete('settings', where: "key LIKE 'cc:pushed:%' OR key LIKE 'cc:map:%' OR key LIKE 'cc:head:%' OR key = 'cc:state'");
+      }
       await services.keys.write('github', token);
-      await services.repo.setSetting('cc:owner', owner);
-      await services.repo.setSetting('provider', 'claude_code');
+      await repo.setSetting('cc:owner', owner);
+      await repo.setSetting('cc:branch', made.branch);
+      await repo.setSetting('provider', 'claude_code');
     } on GitHubError catch (e) {
       return e.message;
     } on Object {

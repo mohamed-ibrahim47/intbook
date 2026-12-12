@@ -22,15 +22,16 @@ remember about a book, and never edit `books/*/pages.jsonl`, `books/*/book.json`
 - `books/<bookId>/book.json`: `{"bookId","title","chapters":[{"index","title","firstUnit","lastUnit"}]}`.
 - `books/<bookId>/pages.jsonl`: one JSON object per line, `{"unit":N,"chapter":C,"label":"p. 12","text":"…"}`.
   A unit is a page (PDF) or a section (EPUB). Quotes and unit numbers always refer to these lines.
-- `state/progress.json`: `{"seen":[conceptIds],"passed":[conceptIds],"written":[conceptIds],"quiz":[{"concept","box","due"}]}`.
-  `written` = concepts that already have posts on the phone.
+- `state/progress.json`: `{"seen":[conceptIds],"passed":[conceptIds],"written":[conceptIds],"history":[conceptIds],"quiz":[{"concept","box","due"}]}`.
+  `written` = concepts that already have posts on the phone; `history` = concepts that already have a history card.
 - `state/settings.json`: `{"language":"en"|"ar","history":true|false,"paused":[bookIds]}`.
-- `state/flags.json`: `{"flags":[{"postId","conceptId","note"}],"rejected":[{"postId","conceptId","reason"}]}`:
+- `state/flags.json`: `{"flags":[{"postId","conceptId","kind","note"}],"rejected":[{"postId","conceptId","kind","reason"}]}`:
   posts the reader marked wrong, and posts the app rejected because a quote was not found in the page.
 
 ## Step 1: concept maps
 
-For each `books/<bookId>/` that has `book.json` but no `map.json`:
+For each `books/<bookId>/` that has `book.json` but no `map.json` (the app keeps every map it has on the
+default branch, so a book is mapped only once):
 
 1. For each chapter in `book.json`, take its units (`firstUnit`..`lastUnit`) from `pages.jsonl` and follow
    `engine/prompts/map_chapter.md` exactly (output shape: `engine/schemas/map_chapter.json`). Format the
@@ -58,9 +59,10 @@ For each `books/<bookId>/` that has `book.json` but no `map.json`:
    for it in that unit's `text`. Fix or drop any post whose quote you cannot find; the app rejects it
    otherwise.
 4. Rewrite every post in `state/flags.json` (both lists): write a new post for that concept from its
-   units, reading the reader's `note` for what was wrong. Give it a new id.
-5. When `settings.history` is true, also write history cards for up to 4 concepts in `progress.seen`
-   that have none, following `engine/prompts/write_history.md` (shape: `engine/schemas/write_history.json`).
+   units, reading the reader's `note` for what was wrong. Keep the same `kind` (a text post may become a
+   carousel and the other way round). Give it a new id.
+5. When `settings.history` is true, also write history cards for up to 4 concepts that are in
+   `progress.seen` but not in `progress.history`, following `engine/prompts/write_history.md` (shape: `engine/schemas/write_history.json`).
    Use web search; put the pages you used in `links` (source `web`), or leave `links` empty (source
    `general`). History cards have no citations.
 6. Write `feed/<batchId>.json` matching `engine/schemas/feed_pack.json`. `batchId` is the UTC time,

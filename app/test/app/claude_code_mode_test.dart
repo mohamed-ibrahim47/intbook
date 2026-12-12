@@ -22,6 +22,7 @@ class FakeGitHub {
   final calls = <String>[];
   final trees = <List<String>>[]; // paths of each committed tree
   bool revoked = false;
+  String defaultBranch = 'main';
 
   http.Response _j(Object b, [int s = 200]) => http.Response(jsonEncode(b), s, headers: {'content-type': 'application/json'});
 
@@ -37,8 +38,8 @@ class FakeGitHub {
     if (revoked) return _j({'message': 'Bad credentials'}, 401);
     final path = r.url.path;
     if (path == '/user') return _j({'login': 'me'});
-    if (path == '/user/repos') return _j({'name': 'intbook-library'}, 201);
-    if (path.endsWith('/git/ref/heads/main')) return _j({'object': {'sha': 'c0'}});
+    if (path == '/user/repos') return _j({'name': 'intbook-library', 'default_branch': defaultBranch, 'private': true}, 201);
+    if (path.endsWith('/git/ref/heads/$defaultBranch')) return _j({'object': {'sha': 'c0'}});
     if (path.contains('/git/commits/') && r.method == 'GET') return _j({'tree': {'sha': 't0'}});
     if (path.endsWith('/git/blobs')) return _j({'sha': 'b'}, 201);
     if (path.endsWith('/git/trees')) {
@@ -47,7 +48,7 @@ class FakeGitHub {
     }
     if (path.endsWith('/git/commits')) return _j({'sha': 'c1'}, 201);
     if (path.contains('/git/refs/heads/')) return _j({'object': {'sha': 'c1'}});
-    if (path.endsWith('/branches')) return _j([{'name': 'main', 'commit': {'sha': 'c1'}}]);
+    if (path.endsWith('/branches')) return _j([{'name': defaultBranch, 'commit': {'sha': 'c1'}}]);
     if (path.contains('/git/trees/')) return _j({'tree': []});
     return _j({'message': 'Not Found'}, 404);
   });
@@ -146,5 +147,22 @@ void main() {
     expect(title, 'Waiting for Claude Code');
     expect(text, 'Run /intbook next in Claude Code, then pull down here.');
     expect(GitHubError, isNotNull);
+  });
+
+  test('I6: signing in to a new repo sends the books and state again (M9 review)', () async {
+    await repo.saveBook(book('k', 'Kafka Guide'), filePath: 'k');
+    await signIn();
+    gh.trees.clear();
+    await signIn(); // the repo was deleted and made again
+    expect(gh.trees.any((t) => t.contains('books/k/pages.jsonl')), isTrue);
+  });
+
+  test('I7: a repo whose default branch is not main works (M9 review)', () async {
+    gh.defaultBranch = 'trunk';
+    await repo.saveBook(book('k', 'Kafka Guide'), filePath: 'k');
+    await signIn();
+    expect(gh.calls, contains('PATCH api.github.com/repos/me/intbook-library/git/refs/heads/trunk'));
+    expect(await repo.setting('cc:branch'), 'trunk');
+    expect(state.ccStatus, startsWith('Synced'));
   });
 }

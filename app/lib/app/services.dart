@@ -72,7 +72,12 @@ class AppServices {
     }
     final owner = await repo.setting('cc:owner');
     if (token == null || token.isEmpty || owner == null) return null;
-    return LibrarySync(repo: repo, remote: GitHubRepo(token: token, owner: owner, name: libraryRepoName, client: httpClient));
+    return LibrarySync(
+      repo: repo,
+      remote: GitHubRepo(token: token, owner: owner, name: libraryRepoName, client: httpClient),
+      branch: await repo.setting('cc:branch') ?? 'main',
+      now: now,
+    );
   }
 
   static Future<AppServices> open() async {
