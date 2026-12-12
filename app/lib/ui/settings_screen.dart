@@ -137,7 +137,11 @@ class SettingsScreen extends StatelessWidget {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: state.claudeCode ? ClaudeCodeHowTo(status: state.ccStatus) : const _KeyCard(),
+            child: !state.claudeCode
+                ? const _KeyCard()
+                : state.hasProvider
+                    ? ClaudeCodeHowTo(status: state.ccStatus)
+                    : const GitHubSetup(), // signed out (token revoked, or a library restored on a new phone)
           ),
         ),
         header('Posts'),

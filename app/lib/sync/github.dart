@@ -6,9 +6,10 @@ import 'package:http/http.dart' as http;
 /// calls the library sync needs. The token is sent only in the Authorization header and never
 /// appears in an error message.
 class GitHubError implements Exception {
-  GitHubError(this.message, {this.unauthorized = false});
+  GitHubError(this.message, {this.unauthorized = false, this.status});
   final String message;
   final bool unauthorized;
+  final int? status;
   @override
   String toString() => 'GitHubError($message)';
 }
@@ -121,7 +122,7 @@ class GitHubRepo {
   static Object? _ok(http.Response r) {
     if (r.statusCode == 401) throw GitHubError('Sign in to GitHub again.', unauthorized: true);
     if (r.statusCode == 403 || r.statusCode == 429) throw GitHubError('GitHub is limiting requests right now. Try again later.');
-    if (r.statusCode < 200 || r.statusCode >= 300) throw GitHubError('GitHub refused the request (${r.statusCode}).');
+    if (r.statusCode < 200 || r.statusCode >= 300) throw GitHubError('GitHub refused the request (${r.statusCode}).', status: r.statusCode);
     return r.body.isEmpty ? null : jsonDecode(r.body);
   }
 
@@ -135,22 +136,44 @@ class GitHubRepo {
     return j['login'] as String;
   }
 
-  /// Creates the private repo with a first commit; a repo of that name that already exists is used.
-  Future<void> createPrivate() async {
+  /// Creates the private repo with a first commit, or uses one of that name that already exists, but
+  /// only if it is private (book text must never land in a public repo). Returns whether it was just
+  /// created and its default branch (GitHub lets people pick `master`, `trunk`…).
+  Future<({bool created, String branch})> createPrivate() async {
     final r = await _send(_client, token, 'POST', '/user/repos', {
       'name': name,
       'private': true,
       'auto_init': true,
       'description': 'My IntBook library (written by my Claude Code)',
     });
-    if (r.statusCode == 422 && r.body.contains('already exists')) return;
-    _ok(r);
+    if (r.statusCode == 422 && r.body.contains('already exists')) {
+      final repo = (await _call('GET', _repo)) as Map;
+      if (repo['private'] != true) {
+        throw GitHubError('You already have a public repo named $name. Rename or delete it on GitHub, then try again.');
+      }
+      return (created: false, branch: (repo['default_branch'] as String?) ?? 'main');
+    }
+    final j = _ok(r) as Map;
+    return (created: true, branch: (j['default_branch'] as String?) ?? 'main');
   }
 
   /// Writes [files] (path → bytes) as one commit on [branch]; returns the new commit's sha.
   /// Each file goes up as one blob, so big files are fine (GitHub's limit is 100 MB per file).
   Future<String> commitFiles(Map<String, List<int>> files, String message, {String branch = 'main'}) async {
-    final head = ((await _call('GET', '$_repo/git/ref/heads/$branch')) as Map)['object']['sha'] as String;
+    Map ref;
+    try {
+      ref = (await _call('GET', '$_repo/git/ref/heads/$branch')) as Map;
+    } on GitHubError catch (e) {
+      // An empty repo (no commit yet) has no branch: the Git Data API needs one, the contents API doesn't.
+      if (e.status != 409 && e.status != 404) rethrow;
+      await _call('PUT', '$_repo/contents/README.md', {
+        'message': 'IntBook library',
+        'content': base64Encode(utf8.encode('# intbook-library\n\nMy IntBook library, written by my Claude Code.\n')),
+        'branch': branch,
+      });
+      ref = (await _call('GET', '$_repo/git/ref/heads/$branch')) as Map;
+    }
+    final head = ref['object']['sha'] as String;
     final baseTree = ((await _call('GET', '$_repo/git/commits/$head')) as Map)['tree']['sha'] as String;
     final entries = <Map<String, String>>[];
     for (final e in files.entries) {

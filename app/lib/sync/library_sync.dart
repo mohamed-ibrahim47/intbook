@@ -28,10 +28,14 @@ class SyncResult {
 /// and `state/*.json` whenever it changed. Pull: `books/<id>/map.json` and `feed/*.json` from `main` and
 /// every `claude/*` branch, each file once (remembered by blob sha), every post quote-checked.
 class LibrarySync {
-  LibrarySync({required this.repo, required this.remote});
+  LibrarySync({required this.repo, required this.remote, this.branch = 'main', DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   final Repository repo;
   final GitHubRepo remote;
+
+  /// The repo's default branch: where the app pushes, and read alongside every `claude/*` branch.
+  final String branch;
+  final DateTime Function() _now;
 
   static const _imported = 'cc:imported';
   static const _rejected = 'cc:rejected';
@@ -52,15 +56,41 @@ class LibrarySync {
       newBooks.add(b.id);
     }
 
+    // Concept maps live on the default branch, so every later Claude Code session (on any branch)
+    // finds them and never maps a book twice; that includes maps the app built itself.
+    final maps = <String, String>{};
+    final conceptMap = await repo.loadMap();
+    for (final b in await repo.books()) {
+      final own = conceptMap.concepts.values.where((c) => c.bookId == b.id).toList()..sort((x, y) => x.id.compareTo(y.id));
+      if (own.isEmpty) continue;
+      final text = const JsonEncoder.withIndent('  ').convert({
+        'schemaVersion': feedPackSchemaVersion,
+        'bookId': b.id,
+        'title': b.title,
+        'chapters': [for (final c in await repo.chapters(b.id)) c.toJson()],
+        'concepts': [
+          for (final c in own)
+            {'id': c.id, 'name': c.name, 'summary': c.summary, 'units': List<int>.of(c.units), 'prerequisites': conceptMap.prereqsOf(c.id).toList()..sort()}
+        ],
+      });
+      if (await repo.setting('cc:map:${b.id}') != text) maps[b.id] = text;
+    }
+    for (final e in maps.entries) {
+      files['books/${e.key}/map.json'] = utf8.encode(e.value);
+    }
+
     final state = await _stateFiles();
     final stateText = jsonEncode(state);
-    if (newBooks.isEmpty && await repo.setting(_state) == stateText) return const SyncResult();
+    if (newBooks.isEmpty && maps.isEmpty && await repo.setting(_state) == stateText) return const SyncResult();
     for (final e in state.entries) {
       files[e.key] = utf8.encode(const JsonEncoder.withIndent('  ').convert(e.value));
     }
-    await remote.commitFiles(files, newBooks.isEmpty ? 'app: progress' : 'app: add ${newBooks.join(', ')}');
+    await remote.commitFiles(files, newBooks.isEmpty ? 'app: progress' : 'app: add ${newBooks.join(', ')}', branch: branch);
     for (final id in newBooks) {
       await repo.setSetting('cc:pushed:$id', '1');
+    }
+    for (final e in maps.entries) {
+      await repo.setSetting('cc:map:${e.key}', e.value);
     }
     await repo.setSetting(_state, stateText);
     return SyncResult(pushedBooks: newBooks.length);
@@ -69,12 +99,13 @@ class LibrarySync {
   Future<Map<String, Object?>> _stateFiles() async {
     final quiz = await repo.db.query('quiz_state', orderBy: 'concept_id');
     final flags = await repo.db.rawQuery(
-        "SELECT f.post_id, f.note, p.concept_id FROM flags f JOIN posts p ON p.id = f.post_id WHERE p.status IN ('ready','seen','held') ORDER BY f.at");
+        "SELECT f.post_id, f.note, p.concept_id, p.kind FROM flags f JOIN posts p ON p.id = f.post_id WHERE p.status IN ('ready','seen','held') ORDER BY f.at");
     return {
       'state/progress.json': {
         'seen': (await repo.seenConcepts()).toList()..sort(),
         'passed': (await repo.passedConcepts()).toList()..sort(),
         'written': (await repo.conceptsWithPosts()).toList()..sort(),
+        'history': (await repo.conceptsWith(const [PostKind.history])).toList()..sort(),
         'quiz': [for (final q in quiz) {'concept': q['concept_id'], 'box': q['box'], 'due': q['due']}],
       },
       'state/settings.json': {
@@ -83,7 +114,7 @@ class LibrarySync {
         'paused': [for (final b in await repo.books()) if (b.paused) b.id]..sort(),
       },
       'state/flags.json': {
-        'flags': [for (final f in flags) {'postId': f['post_id'], 'conceptId': f['concept_id'], 'note': f['note']}],
+        'flags': [for (final f in flags) {'postId': f['post_id'], 'conceptId': f['concept_id'], 'kind': f['kind'], 'note': f['note']}],
         'rejected': await _rejectedList(),
       },
     };
@@ -100,7 +131,7 @@ class LibrarySync {
     final maps = <String, String>{}, feeds = <String, String>{}; // blob sha → path
     final seenHeads = <String, String>{};
     for (final e in heads.entries) {
-      if (e.key != 'main' && !e.key.startsWith('claude/')) continue;
+      if (e.key != branch && !e.key.startsWith('claude/')) continue;
       if (await repo.setting('cc:head:${e.key}') == e.value) continue;
       for (final f in (await remote.tree(e.value)).entries) {
         if (imported.contains(f.value)) continue;
@@ -122,13 +153,20 @@ class LibrarySync {
         if (!books.contains(declared) || (bookId != null && bookId != declared)) throw FeedPackError('not a book on this phone');
         await repo.saveImportedMap(declared, map);
         mapCount++;
+      } on GitHubError {
+        rethrow; // nothing is saved: the next pull tries again
       } on Object catch (err) {
-        errors.add('${e.value}: ${_why(err)}');
+        errors.add('${e.value}: ${_why(err)}'); // bad content: reported once, not retried
       }
       imported.add(e.key);
     }
 
-    final rejects = await _rejectedList();
+    // Rejections from earlier pulls clear when a post of the same concept and kind passes; this
+    // pull's own rejections always stay.
+    final earlier = await _rejectedList();
+    final fresh = <Map<String, Object?>>[];
+    var order = 0;
+    final base = _now().toUtc();
     final sorted = feeds.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
     for (final e in sorted) {
       try {
@@ -141,26 +179,30 @@ class LibrarySync {
             good.add(p);
           } else {
             rejected++;
-            rejects.add({'postId': p.id, 'conceptId': p.conceptId, 'reason': reason});
+            fresh.add({'postId': p.id, 'conceptId': p.conceptId, 'kind': p.kind.name, 'reason': reason});
           }
         }
-        for (final p in good) {
+        for (final raw in good) {
+          // The pack's order is Claude's learning order: keep it in the feed (posts sort by time).
+          final p = Post.fromJson({...raw.toJson(), 'createdAt': base.add(Duration(microseconds: order++)).toIso8601String()});
           final old = await _flaggedLive(p);
           if (old == null) {
-            await repo.savePosts([p]);
+            await repo.savePosts([p], keepExisting: true);
           } else {
             await repo.replacePost(old, p);
           }
-          rejects.removeWhere((r) => r['conceptId'] == p.conceptId);
+          earlier.removeWhere((r) => r['conceptId'] == p.conceptId && _group(r['kind']) == _group(p.kind.name));
         }
         count += good.length;
+      } on GitHubError {
+        rethrow;
       } on Object catch (err) {
         errors.add('${e.value}: ${_why(err)}');
       }
       imported.add(e.key);
     }
 
-    await repo.setSetting(_rejected, jsonEncode(rejects));
+    await repo.setSetting(_rejected, jsonEncode([...earlier, ...fresh]));
     await repo.setSetting(_imported, jsonEncode(imported.toList()));
     for (final h in seenHeads.entries) {
       await repo.setSetting('cc:head:${h.key}', h.value);
@@ -181,12 +223,17 @@ class LibrarySync {
     return allQuotesFound(p.citations, (b, i) => units[(b, i)]) ? null : 'quote';
   }
 
-  /// A live post of the same concept and kind that the reader flagged: the new post replaces it.
+  /// Text and carousel posts teach the same thing in two shapes: a rewrite may switch between them.
+  static String? _group(Object? kind) => kind == 'carousel' ? 'text' : kind as String?;
+
+  /// A live post of the same concept and kind (text and carousel count as one) that the reader
+  /// flagged: the new post replaces it.
   Future<String?> _flaggedLive(Post p) async {
+    final kinds = _group(p.kind.name) == 'text' ? ['text', 'carousel'] : [p.kind.name];
     final rows = await repo.db.rawQuery(
-        "SELECT p.id FROM posts p WHERE p.concept_id = ? AND p.kind = ? AND p.id != ? AND p.status IN ('ready','seen','held') "
-        'AND EXISTS (SELECT 1 FROM flags f WHERE f.post_id = p.id) LIMIT 1',
-        [p.conceptId, p.kind.name, p.id]);
+        "SELECT p.id FROM posts p WHERE p.concept_id = ? AND p.kind IN (${kinds.map((_) => '?').join(',')}) AND p.id != ? "
+        "AND p.status IN ('ready','seen','held') AND EXISTS (SELECT 1 FROM flags f WHERE f.post_id = p.id) LIMIT 1",
+        [p.conceptId, ...kinds, p.id]);
     return rows.isEmpty ? null : rows.single['id'] as String;
   }
 

@@ -93,6 +93,13 @@ void main() {
     expect(s.calls, contains('use gemini'));
   });
 
+  testWidgets('Settings in Claude Code mode with the token gone offers the sign-in again (M9 review I5)', (t) async {
+    final s = FakeAppState(services, provider: false)..claudeCode = true;
+    await t.pumpWidget(app(s, const SettingsScreen()));
+    expect(find.text('Sign in with GitHub'), findsOneWidget);
+    expect(find.text('Open Claude Code'), findsNothing);
+  });
+
   testWidgets('github setup golden', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3;

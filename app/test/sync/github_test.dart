@@ -102,18 +102,44 @@ void main() {
       expect(login, 'me');
     });
 
-    test('createPrivate makes a private repo with a first commit, or uses the one that exists', () async {
+    test('createPrivate makes a private repo and says which branch it got (M9 review I7)', () async {
       late Map body;
       routes['POST /user/repos'] = (r) {
         body = jsonDecode(r.body) as Map;
-        return json({'name': 'intbook-library'}, 201);
+        return json({'name': 'intbook-library', 'default_branch': 'trunk', 'private': true}, 201);
       };
-      await repo.createPrivate();
+      expect(await repo.createPrivate(), (created: true, branch: 'trunk'));
       expect(body['name'], 'intbook-library');
       expect(body['private'], isTrue);
       expect(body['auto_init'], isTrue);
+    });
+
+    test('an existing private repo of that name is used; a public one is refused (M9 review I8)', () async {
       routes['POST /user/repos'] = (_) => json({'message': 'Repository creation failed.', 'errors': [{'message': 'name already exists on this account'}]}, 422);
-      await repo.createPrivate();
+      routes['GET /repos/me/intbook-library'] = (_) => json({'private': true, 'default_branch': 'main'});
+      expect(await repo.createPrivate(), (created: false, branch: 'main'));
+      routes['GET /repos/me/intbook-library'] = (_) => json({'private': false, 'default_branch': 'main'});
+      await expectLater(repo.createPrivate(), throwsA(isA<GitHubError>().having((e) => e.message, 'message',
+          'You already have a public repo named intbook-library. Rename or delete it on GitHub, then try again.')));
+    });
+
+    test('commitFiles on an empty repo makes a first commit, then goes on (M9 review I7)', () async {
+      var empty = true;
+      late Map put;
+      routes['GET /repos/me/intbook-library/git/ref/heads/main'] = (_) => empty ? json({'message': 'Git Repository is empty.'}, 409) : json({'object': {'sha': 'c0'}});
+      routes['PUT /repos/me/intbook-library/contents/README.md'] = (r) {
+        put = jsonDecode(r.body) as Map;
+        empty = false;
+        return json({'commit': {'sha': 'c0'}}, 201);
+      };
+      routes['GET /repos/me/intbook-library/git/commits/c0'] = (_) => json({'tree': {'sha': 't0'}});
+      routes['POST /repos/me/intbook-library/git/blobs'] = (_) => json({'sha': 'b1'}, 201);
+      routes['POST /repos/me/intbook-library/git/trees'] = (_) => json({'sha': 't1'}, 201);
+      routes['POST /repos/me/intbook-library/git/commits'] = (_) => json({'sha': 'c1'}, 201);
+      routes['PATCH /repos/me/intbook-library/git/refs/heads/main'] = (_) => json({'object': {'sha': 'c1'}});
+      expect(await repo.commitFiles({'a.txt': utf8.encode('a')}, 'm'), 'c1');
+      expect(put['branch'], 'main');
+      expect(utf8.decode(base64Decode(put['content'] as String)), startsWith('# intbook-library'));
     });
 
     test('commitFiles: blobs, tree on the old tree, commit on the old commit, move the branch', () async {
