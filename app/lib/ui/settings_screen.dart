@@ -1,15 +1,63 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import 'app_scope.dart';
 import 'key_setup.dart';
 
+/// Saves the archive where the reader picks (system "save as"). Replaced in tests.
+Future<Uri?> defaultSaveArchiveFile(String name, Uint8List bytes) => FilePicker.saveFile(fileName: name, bytes: bytes);
+Future<Uri?> Function(String name, Uint8List bytes) saveArchiveFile = defaultSaveArchiveFile;
+
+/// Picks an archive and reads it; null when cancelled. Replaced in tests.
+Future<List<int>?> defaultPickArchiveFile() async {
+  final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['zip']);
+  final path = f?.path;
+  return path == null ? null : File(path).readAsBytes();
+}
+
+Future<List<int>?> Function() pickArchiveFile = defaultPickArchiveFile;
+
+Future<void> exportLibraryFlow(BuildContext context) async {
+  final state = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final now = state.services.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final name = 'intbook-library-${now.year}-${two(now.month)}-${two(now.day)}.zip';
+  final bytes = await state.exportBytes();
+  final where = await saveArchiveFile(name, bytes);
+  if (where != null) messenger.showSnackBar(const SnackBar(content: Text('Library exported.')));
+}
+
+Future<void> importLibraryFlow(BuildContext context) async {
+  final state = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Import a library?'),
+      content: const Text('This replaces the library on this phone: books, progress and posts.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Replace')),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  final bytes = await pickArchiveFile();
+  if (bytes == null) return;
+  messenger.showSnackBar(SnackBar(content: Text(await state.importBytes(bytes))));
+}
+
 /// Settings (design §5.8, opened from Library): AI service and key, post language, history mode,
 /// theme, and the library archive.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, this.onExport, this.onImport});
 
-  /// Export / import hooks (M8 Task 4); null hides nothing, the buttons just do nothing yet.
+  /// Export / import actions; null uses the standard flows.
   final VoidCallback? onExport;
   final VoidCallback? onImport;
 
@@ -107,13 +155,13 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.upload_file),
               title: const Text('Export library'),
               subtitle: const Text('Books, progress and posts in one file. Keys are never included.'),
-              onTap: onExport,
+              onTap: onExport ?? () => exportLibraryFlow(context),
             ),
             ListTile(
               leading: const Icon(Icons.download),
               title: const Text('Import library'),
               subtitle: const Text('Replaces the library on this phone.'),
-              onTap: onImport,
+              onTap: onImport ?? () => importLibraryFlow(context),
             ),
           ]),
         ),

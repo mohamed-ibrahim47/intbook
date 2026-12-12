@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:intbook/app/app_state.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/models_config.dart';
@@ -108,6 +110,18 @@ class FakeAppState extends AppState {
     calls.add('language $code');
     language = code;
     notifyListeners();
+  }
+
+  @override
+  Future<Uint8List> exportBytes() async {
+    calls.add('export');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<String> importBytes(List<int> bytes) async {
+    calls.add('import ${bytes.length}');
+    return 'Library imported.';
   }
 
   @override

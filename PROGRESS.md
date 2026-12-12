@@ -53,6 +53,12 @@
   supports, history concepts given up after 3 misses, one rewrite per post at a time, bookmark moves to the
   rewrite, a grounded per-day 429 no longer uses up the writer model; 11 Minor deferred). M8 next:
   `docs/superpowers/plans/2026-12-12-m8-onboarding-settings-export.md`.
+- 2026-12-12: **M8 built** (branch `m8-onboarding-settings`): first-run onboarding (welcome → AI choice with
+  Gemini preselected, Claude options "Coming in a later version" → key: open AI Studio, Paste key, zero-token
+  check, privacy notice → first book → language + history mode → Start reading); Settings from Library (key
+  saved/remove, language, history mode, theme System/Dark/Light, export/import); Saved list from the feed's
+  bookmark icon; export/import as one zip (manifest + every table's rows as JSON + book files, never keys;
+  everything checked before anything changes).
 - **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
   installed). Add a version bump + migrations before any APK reaches a phone.
 

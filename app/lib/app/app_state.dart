@@ -12,6 +12,7 @@ import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
+import 'library_archive.dart';
 import 'services.dart';
 
 /// A ready post plus what the card shows around it.
@@ -455,6 +456,29 @@ class AppState extends ChangeNotifier {
   Future<void> removeKey(String provider) async {
     await services.keys.write(provider, null);
     await refresh();
+  }
+
+  /// The library as one archive (no keys).
+  Future<Uint8List> exportBytes() => exportArchive(services.repo, now: services.now());
+
+  /// Replaces the library with an archive's; returns one line for the reader.
+  Future<String> importBytes(List<int> bytes) async {
+    try {
+      await importArchive(services.repo, services.booksDir, bytes);
+    } on ArchiveError catch (e) {
+      return e.message;
+    }
+    // Nothing on screen belongs to the old library any more.
+    feed = [];
+    reels = [];
+    checks = [];
+    _answers.clear();
+    _loadChecks = true;
+    _mapKey = null;
+    mapBook = null;
+    await refresh();
+    unawaited(fill());
+    return 'Library imported.';
   }
 
   Future<void> finishOnboarding() async {

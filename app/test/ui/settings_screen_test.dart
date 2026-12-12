@@ -84,6 +84,43 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
+  testWidgets('Export library saves a dated zip', (t) async {
+    final saved = <String>[];
+    saveArchiveFile = (name, bytes) async {
+      saved.add('$name ${bytes.length}');
+      return Uri.parse('content://downloads/$name');
+    };
+    addTearDown(() => saveArchiveFile = defaultSaveArchiveFile);
+    final dated = await testServices(now: () => DateTime.utc(2026, 12, 12, 10));
+    addTearDown(() => dated.repo.db.close());
+    final s = FakeAppState(dated);
+    await t.pumpWidget(app(s, const SettingsScreen()));
+    await t.scrollUntilVisible(find.text('Export library'), 200);
+    await t.ensureVisible(find.text('Export library'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Export library'));
+    await t.pumpAndSettle();
+    expect(saved, ['intbook-library-2026-12-12.zip 3']);
+    expect(find.text('Library exported.'), findsOneWidget);
+  });
+
+  testWidgets('Import library asks first, then replaces and says how it went', (t) async {
+    pickArchiveFile = () async => [1, 2, 3, 4];
+    addTearDown(() => pickArchiveFile = defaultPickArchiveFile);
+    final s = FakeAppState(services);
+    await t.pumpWidget(app(s, const SettingsScreen()));
+    await t.scrollUntilVisible(find.text('Import library'), 200);
+    await t.ensureVisible(find.text('Import library'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Import library'));
+    await t.pumpAndSettle();
+    expect(find.text('This replaces the library on this phone: books, progress and posts.'), findsOneWidget);
+    await t.tap(find.text('Replace'));
+    await t.pumpAndSettle();
+    expect(s.calls, contains('import 4'));
+    expect(find.text('Library imported.'), findsOneWidget);
+  });
+
   testWidgets('settings golden', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3;
