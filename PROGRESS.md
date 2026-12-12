@@ -77,6 +77,10 @@
   with ≈ cost per 300-page book and no default, web-search switch; Settings and onboarding can pick it,
   Settings shows the model with Change model. Library shows "≈ $X spent this month" and, for books still
   being read, "≈ $X to read with <model>" (`lib/core/cost.dart`). Not yet run against the live API.
+- M10 review deferred minors: `pause_turn` with web search isn't continued; usage after a server-side
+  fallback or for web-search requests isn't in the spent line; a long `retry-after` is capped at 60 s; the
+  per-book estimate runs high; the error line names the current provider after a switch; long error lines
+  are cut at 140 chars; the book cost line ignores progress.
 - M9 review deferred minors: a push racing Claude Code's push to the default branch fails that sync
   (422, no retry); no retry if the ref isn't ready right after repo creation; the skill doesn't say
   `git pull` first on a PC; non-GitHub errors don't update the sync line, and every 403 reads as rate

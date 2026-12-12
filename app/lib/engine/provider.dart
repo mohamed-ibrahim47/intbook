@@ -77,9 +77,17 @@ class QuotaExhausted implements Exception {
 }
 
 class ProviderError implements Exception {
-  ProviderError(this.message, {this.status, this.transient = false});
+  ProviderError(this.message, {this.status, this.transient = false, this.billing = false});
   final int? status;
   final String message;
+
+  /// The account has no credit left (Claude API): only the reader can fix that.
+  final bool billing;
+
+  /// The key is refused (401/403, Gemini's 400 "API key not valid") or the account can't pay: every
+  /// request will fail the same way until the reader acts, so a fill stops at the first one and
+  /// nothing counts towards giving up a chapter or concept.
+  bool get account => billing || status == 401 || status == 403 || (status == 400 && message.toLowerCase().contains('api key'));
 
   /// Network trouble, timeouts, overload: worth trying again later. False means the answer itself
   /// was refused or unusable, which the map pass counts towards skipping a chapter.

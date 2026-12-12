@@ -20,7 +20,7 @@ class ClaudeProvider implements AiProvider {
     this.webSearch = false,
     Duration Function(int attempt)? backoff,
     DateTime Function()? now,
-    this.requestTimeout = const Duration(seconds: 180),
+    this.requestTimeout = const Duration(minutes: 10), // as the Anthropic SDKs: long answers take minutes
     this.maxRetryDelay = const Duration(seconds: 60),
   })  : _key = apiKey,
         _client = client ?? http.Client(),
@@ -81,13 +81,15 @@ class ClaudeProvider implements AiProvider {
       final http.Response res;
       try {
         res = await _client.post(Uri.parse('$claudeBase/messages'), headers: _headers, body: body).timeout(requestTimeout);
+      } on TimeoutException {
+        // Anthropic keeps writing (and billing) an answer the app stopped waiting for: never send it again.
+        throw ProviderError('Claude did not answer within ${requestTimeout.inMinutes} minutes', transient: true);
       } on Object catch (e) {
         if (attempt < _maxRetries) {
           await Future<void>.delayed(_backoff(attempt + 1));
           continue;
         }
-        throw ProviderError(e is TimeoutException ? 'Claude did not answer within ${requestTimeout.inSeconds}s' : _scrub('network error: $e'),
-            transient: true);
+        throw ProviderError(_scrub('network error: $e'), transient: true);
       }
       if (res.statusCode == 200) return _parse(res.body);
       final transient = res.statusCode == 429 || res.statusCode == 529 || res.statusCode >= 500;
@@ -97,9 +99,12 @@ class ClaudeProvider implements AiProvider {
         await Future<void>.delayed(wait > maxRetryDelay ? maxRetryDelay : wait);
         continue;
       }
-      throw ProviderError(_scrub(_errorMessage(res)), status: res.statusCode, transient: transient);
+      final message = _scrub(_errorMessage(res));
+      throw ProviderError(message, status: res.statusCode, transient: transient, billing: message == _lowBalance);
     }
   }
+
+  static const _lowBalance = 'Your Anthropic credit balance is too low. Add credit in the Claude Console.';
 
   String _errorMessage(http.Response res) {
     String message;
@@ -108,7 +113,7 @@ class ClaudeProvider implements AiProvider {
     } on Object {
       message = 'HTTP ${res.statusCode}';
     }
-    if (message.toLowerCase().contains('credit balance')) return 'Your Anthropic credit balance is too low. Add credit in the Claude Console.';
+    if (message.toLowerCase().contains('credit balance')) return _lowBalance;
     if (res.statusCode == 529) return 'Claude is overloaded right now';
     return message;
   }
@@ -120,6 +125,11 @@ class ClaudeProvider implements AiProvider {
     } on FormatException {
       throw ProviderError('Claude returned something that is not JSON');
     }
+    // Every answer is billed, failed ones too: count it before anything can throw.
+    final usage = (j['usage'] as Map?) ?? const {};
+    final usedModel = (j['model'] as String?) ?? model;
+    final inputTokens = (usage['input_tokens'] as int?) ?? 0, outputTokens = (usage['output_tokens'] as int?) ?? 0;
+    await repo.addUsage('claude', usedModel, _month, inputTokens: inputTokens, outputTokens: outputTokens);
     // Always check why it stopped before reading the content.
     switch (j['stop_reason']) {
       case 'refusal':
@@ -155,17 +165,14 @@ class ClaudeProvider implements AiProvider {
       }
     }
     if (text.isEmpty) throw ProviderError('Claude gave no answer');
-    final usage = (j['usage'] as Map?) ?? const {};
-    final out = AiResponse(
+    return AiResponse(
       json: text.toString(),
-      model: (j['model'] as String?) ?? model,
-      inputTokens: (usage['input_tokens'] as int?) ?? 0,
-      outputTokens: (usage['output_tokens'] as int?) ?? 0,
+      model: usedModel,
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
       sources: sources.values.toList(),
       spans: spans,
     );
-    await repo.addUsage('claude', out.model, _month, inputTokens: out.inputTokens, outputTokens: out.outputTokens);
-    return out;
   }
 
   /// A free call (lists models): true when the key is accepted.

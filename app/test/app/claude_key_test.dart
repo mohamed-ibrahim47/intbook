@@ -106,4 +106,9 @@ void main() {
     await state.setClaudeWebSearch(false);
     expect(state.claudeWebSearch, isFalse);
   });
+
+  test('no credit left reads as a billing line (M10 review C1)', () async {
+    state.lastFill = const FillResult(billing: true, errors: ['x']);
+    expect(state.errorText, 'Your Anthropic credit balance is too low. Add credit in the Claude Console.');
+  });
 }

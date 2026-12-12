@@ -442,6 +442,7 @@ class AppState extends ChangeNotifier {
   String get errorText {
     final last = lastFill;
     if (last == null) return '';
+    if (last.billing) return 'Your Anthropic credit balance is too low. Add credit in the Claude Console.';
     if (last.keyRejected) return '${provider == 'claude' ? 'Claude' : 'Gemini'} refused the API key. Check it in Library › Settings.';
     if (last.errors.isEmpty) return '';
     final first = last.errors.first;

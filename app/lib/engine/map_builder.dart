@@ -69,7 +69,7 @@ class MapBuilder {
     } on QuotaExhausted catch (e) {
       return _progress(bookId, waitingUntil: e.resetsAt);
     } on ProviderError catch (e) {
-      if (e.transient) rethrow;
+      if (e.transient || e.account) rethrow; // not the chapter's fault
       if (await repo.recordChapterFailure(bookId, chapter) < maxChapterFailures) rethrow;
       await repo.skipChapter(bookId, chapter);
       return _finish(bookId);

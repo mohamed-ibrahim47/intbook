@@ -182,4 +182,61 @@ void main() {
     })).validateKey(), isTrue);
     expect(await provider(MockClient((_) async => json({'type': 'error'}, 401))).validateKey(), isFalse);
   });
+
+  group('M10 review fixes', () {
+    test('C1: a low balance and a 401 are account errors (the fill stops on them)', () async {
+      ProviderError? low, bad;
+      try {
+        await provider(MockClient((_) async => json({'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API.'}}, 400))).complete(req);
+      } on ProviderError catch (e) {
+        low = e;
+      }
+      try {
+        await provider(MockClient((_) async => json({'type': 'error', 'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}}, 401))).complete(req);
+      } on ProviderError catch (e) {
+        bad = e;
+      }
+      expect(low!.billing, isTrue);
+      expect(low.account, isTrue);
+      expect(bad!.account, isTrue);
+      expect(bad.billing, isFalse);
+    });
+
+    test('I1: a POST that timed out is not sent again (Anthropic still bills it); the default wait is 10 minutes', () async {
+      var calls = 0;
+      final p = ClaudeProvider(
+          apiKey: key, model: 'claude-sonnet-5-5', repo: repo, backoff: (_) => Duration.zero, requestTimeout: const Duration(milliseconds: 20),
+          client: MockClient((_) async {
+            calls++;
+            await Future<void>.delayed(const Duration(seconds: 1));
+            return json(message([{'type': 'text', 'text': '{}'}]));
+          }));
+      await expectLater(p.complete(req), throwsA(isA<ProviderError>().having((e) => e.transient, 'transient', isTrue)));
+      expect(calls, 1);
+      expect(ClaudeProvider(apiKey: key, model: 'm', repo: repo).requestTimeout, const Duration(minutes: 10));
+    });
+
+    test('I1: a connection that fails before any answer is still retried', () async {
+      var calls = 0;
+      final p = provider(MockClient((_) async {
+        if (++calls < 3) throw const SocketException('connection refused');
+        return json(message([{'type': 'text', 'text': '{}'}]));
+      }));
+      await p.complete(req);
+      expect(calls, 3);
+    });
+
+    test('I2: billed answers that fail (max_tokens, refusal, empty) still count in the month\'s usage', () async {
+      for (final m in [
+        message([{'type': 'text', 'text': '{"cut'}], stop: 'max_tokens'),
+        message([], stop: 'refusal'),
+        message([{'type': 'thinking', 'thinking': ''}]),
+      ]) {
+        await expectLater(provider(MockClient((_) async => json(m))).complete(req), throwsA(isA<ProviderError>()));
+      }
+      final u = await repo.usage('claude', 'claude-sonnet-5-5', '2026-12');
+      expect(u.inputTokens, 3600);
+      expect(u.outputTokens, 1020);
+    });
+  });
 }
