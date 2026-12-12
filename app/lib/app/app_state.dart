@@ -463,10 +463,13 @@ class AppState extends ChangeNotifier {
 
   /// Replaces the library with an archive's; returns one line for the reader.
   Future<String> importBytes(List<int> bytes) async {
+    var stopped = false;
     try {
       await importArchive(services.repo, services.booksDir, bytes);
     } on ArchiveError catch (e) {
-      return e.message;
+      return e.message; // nothing changed
+    } on Object {
+      stopped = true; // unexpected: the library may have changed, so reload below either way
     }
     // Nothing on screen belongs to the old library any more.
     feed = [];
@@ -478,7 +481,7 @@ class AppState extends ChangeNotifier {
     mapBook = null;
     await refresh();
     unawaited(fill());
-    return 'Library imported.';
+    return stopped ? "The import didn't finish. Check your library." : 'Library imported.';
   }
 
   Future<void> finishOnboarding() async {
