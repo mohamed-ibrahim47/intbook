@@ -22,14 +22,34 @@ Future<void> main() async {
   unawaited(state.fill());
 }
 
-class IntBookApp extends StatelessWidget {
+class IntBookApp extends StatefulWidget {
   const IntBookApp(this.state, {super.key});
 
   final AppState state;
 
   @override
+  State<IntBookApp> createState() => _IntBookAppState();
+}
+
+class _IntBookAppState extends State<IntBookApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Coming back to the app is a natural break: newly due quick checks may join then.
+    _lifecycle = AppLifecycleListener(onResume: () => widget.state.resumed());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => AppScope(
-        state: state,
+        state: widget.state,
         child: MaterialApp(
           title: 'IntBook',
           debugShowCheckedModeBanner: false,

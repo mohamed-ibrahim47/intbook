@@ -76,13 +76,18 @@ class MapModel {
     required Map<String, String> chapterTitles,
     String? book,
     Set<String> pausedBooks = const {},
+    Set<String> dropped = const {},
+    Set<String> notReadyBooks = const {},
   }) {
     final visible = [for (final c in map.concepts.values) if (book == null || c.bookId == book) c]
       ..sort((a, b) => a.bookId != b.bookId ? a.bookId.compareTo(b.bookId) : a.firstUnit.compareTo(b.firstUnit));
     final ids = {for (final c in visible) c.id};
     final otherBooks = {for (final c in map.concepts.values) if (book != null && c.bookId != book) c.bookId};
-    // A paused book is still drawn (progress is progress) but never holds "next".
-    final nextId = nextConcepts(map, seen, count: 1, pausedBooks: {...otherBooks, ...pausedBooks}).firstOrNull?.id;
+    // "Next" must be what the feed will teach: dropped concepts count as done (neither candidates nor
+    // blockers), and paused or still-mapping books never hold it. Paused books are still drawn.
+    final nextId = nextConcepts(map, {...seen, ...dropped}, count: 1, pausedBooks: {...otherBooks, ...pausedBooks, ...notReadyBooks})
+        .firstOrNull
+        ?.id;
 
     final edges = [
       for (final c in visible)
@@ -90,24 +95,40 @@ class MapModel {
           if (ids.contains(p) && p != c.id) MapEdge(p, c.id)
     ];
 
-    // Depth = longest prerequisite chain; relaxation stops after n rounds, so cycles can't loop.
-    final depth = {for (final id in ids) id: 0};
-    for (var round = 0; round < ids.length; round++) {
-      var changed = false;
-      for (final e in edges) {
-        final want = depth[e.from]! + 1;
-        if (want > depth[e.to]! && want < ids.length) {
-          depth[e.to] = want;
-          changed = true;
-        }
+    // Depth = longest prerequisite chain, by a topological pass (O(V+E)). Concepts left in a cycle
+    // are placed one past their deepest already-placed prerequisite, in reading order.
+    final depth = <String, int>{};
+    final preds = <String, List<String>>{};
+    final succs = <String, List<String>>{};
+    final indegree = {for (final id in ids) id: 0};
+    for (final e in edges) {
+      (preds[e.to] ??= []).add(e.from);
+      (succs[e.from] ??= []).add(e.to);
+      indegree[e.to] = indegree[e.to]! + 1;
+    }
+    final order = [for (final c in visible) c.id];
+    final queue = [for (final id in order) if (indegree[id] == 0) id];
+    for (var i = 0; i < queue.length; i++) {
+      final id = queue[i];
+      depth[id] = [for (final p in preds[id] ?? const <String>[]) depth[p]! + 1].fold(0, (a, b) => a > b ? a : b);
+      for (final s in succs[id] ?? const <String>[]) {
+        indegree[s] = indegree[s]! - 1;
+        if (indegree[s] == 0) queue.add(s);
       }
-      if (!changed) break;
+    }
+    for (final id in order) {
+      if (depth.containsKey(id)) continue;
+      depth[id] = [for (final p in preds[id] ?? const <String>[]) if (depth.containsKey(p)) depth[p]! + 1].fold(0, (a, b) => a > b ? a : b);
     }
 
     final cell = <String, (int, int)>{};
     var col = 0, rows = 0;
-    for (final d in (depth.values.toSet().toList()..sort())) {
-      final members = [for (final c in visible) if (depth[c.id] == d) c.id];
+    final byDepth = <int, List<String>>{};
+    for (final id in order) {
+      (byDepth[depth[id]!] ??= []).add(id);
+    }
+    for (final d in (byDepth.keys.toList()..sort())) {
+      final members = byDepth[d]!;
       for (var i = 0; i < members.length; i += maxColumnRows) {
         final chunk = members.sublist(i, i + maxColumnRows > members.length ? members.length : i + maxColumnRows);
         for (var r = 0; r < chunk.length; r++) {

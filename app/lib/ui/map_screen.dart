@@ -96,6 +96,8 @@ class _Graph extends StatefulWidget {
 class _GraphState extends State<_Graph> {
   final _view = TransformationController();
   String? _centredOn;
+  MapModel? _builtFor;
+  Widget? _built;
 
   @override
   void dispose() {
@@ -121,6 +123,18 @@ class _GraphState extends State<_Graph> {
     final scheme = Theme.of(context).colorScheme;
     final at = {for (final n in model.nodes) n.id: Offset(_pad + n.col * _cellW, _pad + n.row * _cellH)};
     final size = Size(_pad * 2 + model.columns * _cellW, _pad * 2 + model.rows * _cellH);
+    // The same widget instance for the same model: feed actions that notify AppState don't rebuild
+    // or relayout thousands of node boxes in this (always mounted) tab (M6 review I-4).
+    if (!identical(model, _builtFor) || _built == null) {
+      _builtFor = model;
+      _built = SizedBox.fromSize(
+        size: size,
+        child: Stack(children: [
+          Positioned.fill(child: CustomPaint(painter: _MapArrows(model.edges, at, scheme.outline))),
+          for (final n in model.nodes) Positioned(left: at[n.id]!.dx, top: at[n.id]!.dy, width: _boxW, height: _boxH, child: _NodeBox(n)),
+        ]),
+      );
+    }
     return LayoutBuilder(builder: (context, box) {
       _centre(at, box.biggest);
       return InteractiveViewer(
@@ -129,14 +143,7 @@ class _GraphState extends State<_Graph> {
         minScale: 0.3,
         maxScale: 2.5,
         boundaryMargin: const EdgeInsets.all(120),
-        child: SizedBox.fromSize(
-          size: size,
-          child: Stack(children: [
-            Positioned.fill(child: CustomPaint(painter: _MapArrows(model.edges, at, scheme.outline))),
-            for (final n in model.nodes)
-              Positioned(left: at[n.id]!.dx, top: at[n.id]!.dy, width: _boxW, height: _boxH, child: _NodeBox(n)),
-          ]),
-        ),
+        child: _built!,
       );
     });
   }
@@ -209,7 +216,7 @@ class _MapArrows extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MapArrows old) => old.edges != edges || old.at != at || old.color != color;
+  bool shouldRepaint(_MapArrows old) => !identical(old.edges, edges) || old.color != color;
 }
 
 class _Path extends StatelessWidget {

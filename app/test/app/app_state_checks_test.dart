@@ -30,7 +30,7 @@ void main() {
     await s.refresh();
     await s.markSeen('k:leader#text');
     clock = clock.add(const Duration(days: 1));
-    await s.refresh();
+    await s.resumed(); // the next day: the app comes back to the foreground
     return s;
   }
 
@@ -58,7 +58,7 @@ void main() {
     expect(await repo.passedConcepts(), isEmpty);
     await s.dismissCheck('k:leader#quiz');
     clock = clock.add(const Duration(days: 1));
-    await s.refresh();
+    await s.resumed();
     expect(s.checks, hasLength(1));
   });
 
