@@ -75,12 +75,14 @@ class MapModel {
     required Map<String, int> chapterOf,
     required Map<String, String> chapterTitles,
     String? book,
+    Set<String> pausedBooks = const {},
   }) {
     final visible = [for (final c in map.concepts.values) if (book == null || c.bookId == book) c]
       ..sort((a, b) => a.bookId != b.bookId ? a.bookId.compareTo(b.bookId) : a.firstUnit.compareTo(b.firstUnit));
     final ids = {for (final c in visible) c.id};
     final otherBooks = {for (final c in map.concepts.values) if (book != null && c.bookId != book) c.bookId};
-    final nextId = nextConcepts(map, seen, count: 1, pausedBooks: otherBooks).firstOrNull?.id;
+    // A paused book is still drawn (progress is progress) but never holds "next".
+    final nextId = nextConcepts(map, seen, count: 1, pausedBooks: {...otherBooks, ...pausedBooks}).firstOrNull?.id;
 
     final edges = [
       for (final c in visible)

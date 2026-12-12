@@ -20,13 +20,15 @@ ConceptMap kafkaAndDdia() => ConceptMap(
       },
     );
 
-MapModel build(ConceptMap map, {Set<String> seen = const {}, Set<String> passed = const {}, String? book}) => MapModel.build(
+MapModel build(ConceptMap map, {Set<String> seen = const {}, Set<String> passed = const {}, String? book, Set<String> paused = const {}}) =>
+    MapModel.build(
       map: map,
       seen: seen,
       passed: passed,
       chapterOf: const {'k:log': 0, 'k:leader': 0, 'k:isr': 0, 'k:unclean': 1, 'd:replication': 0},
       chapterTitles: const {'k#0': '6. Kafka internals', 'k#1': '7. Reliability', 'd#0': '5. Replication'},
       book: book,
+      pausedBooks: paused,
     );
 
 void main() {
@@ -40,6 +42,12 @@ void main() {
     expect(byId['k:isr']!.next, isTrue);
     expect(byId['k:leader']!.inOtherBook, isTrue);
     expect(byId['k:log']!.inOtherBook, isFalse);
+  });
+
+  test('a paused book never holds next', () {
+    final m = build(kafkaAndDdia(), seen: {'k:log', 'k:leader'}, paused: {'d'});
+    expect(m.nextId, 'k:isr');
+    expect(m.nodes.map((n) => n.id), contains('d:replication'));
   });
 
   test('prerequisites sit in earlier columns; edges run prerequisite → concept', () {

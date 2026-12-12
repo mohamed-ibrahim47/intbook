@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/quota.dart';
@@ -65,6 +66,10 @@ class AppState extends ChangeNotifier {
   /// Continue.
   List<FeedItem> checks = const [];
   final _answers = <String, int>{};
+
+  /// The Map tab's graph and learning path, for all books or [mapBook].
+  MapModel? mapModel;
+  String? mapBook;
   bool reelsMuted = false;
   String quotaLine = '';
   bool hasProvider = false;
@@ -120,6 +125,17 @@ class AppState extends ChangeNotifier {
     feed = await merge(feed, await repo.readyPosts(kinds: feedKinds, limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
+    mapModel = map.concepts.isEmpty
+        ? null
+        : MapModel.build(
+            map: map,
+            seen: await repo.seenConcepts(),
+            passed: await repo.passedConcepts(),
+            chapterOf: await repo.conceptChapters(),
+            chapterTitles: await repo.chapterTitles(),
+            book: rows.any((b) => b.id == mapBook) ? mapBook : null,
+            pausedBooks: {for (final b in rows) if (b.paused) b.id},
+          );
     final kept = [
       for (final c in checks)
         if (_answers.containsKey(c.post.id) && active.containsKey(c.post.bookId))
@@ -265,6 +281,11 @@ class AppState extends ChangeNotifier {
   Future<void> dismissCheck(String postId) async {
     _answers.remove(postId);
     checks = [for (final c in checks) if (c.post.id != postId) c];
+    await refresh();
+  }
+
+  Future<void> setMapBook(String? bookId) async {
+    mapBook = bookId;
     await refresh();
   }
 

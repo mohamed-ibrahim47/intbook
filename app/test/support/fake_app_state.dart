@@ -2,6 +2,7 @@ import 'package:intbook/app/app_state.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/models_config.dart';
 import 'package:intbook/app/services.dart';
+import 'package:intbook/core/map_model.dart';
 import 'package:intbook/data/repository.dart';
 import 'package:intbook/engine/feed_filler.dart';
 import 'package:intbook/engine/prompts.dart';
@@ -15,7 +16,9 @@ class FakeAppState extends AppState {
       List<FeedItem> reels = const [],
       List<FeedItem> checks = const [],
       List<BookRow> books = const [],
+      MapModel? map,
       bool provider = true}) {
+    mapModel = map;
     this.feed = List.of(feed);
     this.checks = List.of(checks);
     this.reels = List.of(reels);
@@ -51,6 +54,13 @@ class FakeAppState extends AppState {
 
   @override
   Future<void> pull() async => calls.add('pull');
+
+  @override
+  Future<void> setMapBook(String? bookId) async {
+    calls.add('map-book $bookId');
+    mapBook = bookId;
+    notifyListeners();
+  }
 
   @override
   Future<void> answer(String postId, int option) async {
