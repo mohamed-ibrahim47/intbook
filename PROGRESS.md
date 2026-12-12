@@ -42,6 +42,13 @@
   skips dropped concepts and still-mapping books, new checks join only at start/pull/Continue/app resume,
   map rebuilt only when it changes with an O(V+E) layout; 8 Minor deferred). M7 next:
   `docs/superpowers/plans/2026-12-12-m7-history-language-flags.md`.
+- 2026-12-12: **M7 built** (branch `m7-history-language`): history mode (Library switch; up to 3 history cards
+  for concepts already taught, Gemini Search grounding → 🌐 links, fallback to 💭 general knowledge when the
+  tool is refused; "Newer sources say" box only when there were web sources); post language English/Arabic
+  (a `LANGUAGE:` line in both writer prompts; Arabic cards RTL, code LTR; new posts only; picker comes in M8);
+  "⚠ This is wrong" rewrites the post from its pages with the note (strict prompt), the rewrite takes the old
+  card's place and the old one is kept as `flagged`; a failed rewrite keeps the old post. Also fixed: post
+  times stored fixed-width so feed order holds at whole milliseconds.
 - **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
   installed). Add a version bump + migrations before any APK reaches a phone.
 

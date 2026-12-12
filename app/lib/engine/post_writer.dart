@@ -19,11 +19,15 @@ const maxWriteChars = 60000;
 /// One concept to write. [seenElsewhere] is the linked concept the reader already learned in another
 /// book: the writer then makes a short "what this book adds" post instead of a full lesson.
 class WriteJob {
-  const WriteJob({required this.concept, this.reel = false, this.seenElsewhere});
+  const WriteJob({required this.concept, this.reel = false, this.seenElsewhere, this.flagNote, this.flaggedText});
 
   final Concept concept;
   final bool reel;
   final Concept? seenElsewhere;
+
+  /// "⚠ This is wrong": the reader's note and the flagged version's text (regeneration).
+  final String? flagNote;
+  final String? flaggedText;
 }
 
 class WriteResult {
@@ -47,7 +51,8 @@ class PostWriter {
   final Repository repo;
   final DateTime Function() _now;
 
-  Future<WriteResult> write(List<WriteJob> jobs) async {
+  /// [save] false returns the posts without storing them (regeneration stores only the one it replaces).
+  Future<WriteResult> write(List<WriteJob> jobs, {bool save = true}) async {
     if (jobs.isEmpty) return const WriteResult(posts: [], dropped: []);
     final bookId = jobs.first.concept.bookId;
     if (jobs.any((j) => j.concept.bookId != bookId)) throw ArgumentError('all jobs of one write share a book');
@@ -70,7 +75,7 @@ class PostWriter {
         }
       }
       // Saved per attempt, so posts already paid for survive a quota stop on the retry.
-      await repo.savePosts(passed);
+      if (save) await repo.savePosts(passed);
       posts.addAll(passed);
       pending = failed;
     }
@@ -113,8 +118,18 @@ class PostWriter {
       if (s != null) b.write(' | seen before: ${s.name} (${await repo.bookTitle(s.bookId)}): ${s.summary}');
       b.writeln();
     }
-    if (strict) {
-      b.writeln('\nIMPORTANT: the previous answer for these concepts failed the check. Copy every quote character '
+    final flagged = [for (final j in jobs) if (j.flagNote != null) j];
+    if (flagged.isNotEmpty) {
+      b.writeln('\nFLAGGED');
+      for (final j in flagged) {
+        b.writeln('- ${j.concept.id}: the reader says the previous version was wrong: "${j.flagNote}"');
+        if (j.flaggedText != null) b.writeln('  previous version: ${j.flaggedText}');
+      }
+      b.writeln('Rewrite these strictly from the units. Fix what the reader reports when the units support it; '
+          'never add anything the units do not say.');
+    }
+    if (strict || flagged.isNotEmpty) {
+      b.writeln('\nIMPORTANT: ${strict ? 'the previous answer for these concepts failed the check. ' : ''}Copy every quote character '
           'for character from the units listed for its concept, and give that unit number.');
     }
     final all = {for (final us in sent.values) for (final u in us) u.index: u}.values.toList()

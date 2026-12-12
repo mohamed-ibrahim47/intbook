@@ -19,6 +19,15 @@ class RawConcept {
   final List<int> units;
 }
 
+/// UTC time as fixed-width text, so string order is time order. `toIso8601String` drops the
+/// microsecond digits when they are zero ("…00.000Z" sorts after "…00.000020Z").
+String sortableTime(DateTime t) {
+  final u = t.toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final frac = (u.millisecond * 1000 + u.microsecond).toString().padLeft(6, '0');
+  return '${u.year.toString().padLeft(4, '0')}-${two(u.month)}-${two(u.day)}T${two(u.hour)}:${two(u.minute)}:${two(u.second)}.${frac}Z';
+}
+
 class Repository {
   Repository(this.db);
 
@@ -216,12 +225,34 @@ class Repository {
             'kind': p.kind.name,
             'status': p.kind == PostKind.quiz ? 'held' : status,
             'json': jsonEncode(p.toJson()),
-            'created_at': p.createdAt.toUtc().toIso8601String(),
+            'created_at': sortableTime(p.createdAt),
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
   }
+
+  Future<Post?> postById(String id) async {
+    final rows = await db.query('posts', columns: ['json'], where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Post.fromJson(jsonDecode(rows.single['json'] as String) as Map);
+  }
+
+  /// "This is wrong" fixed: the old post is kept as `flagged`, the replacement stored in one step.
+  Future<void> replacePost(String oldId, Post replacement) => db.transaction((tx) async {
+        await tx.update('posts', {'status': 'flagged'}, where: 'id = ?', whereArgs: [oldId]);
+        await tx.insert(
+            'posts',
+            {
+              'id': replacement.id,
+              'concept_id': replacement.conceptId,
+              'book_id': replacement.bookId,
+              'kind': replacement.kind.name,
+              'status': replacement.kind == PostKind.quiz ? 'held' : 'ready',
+              'json': jsonEncode(replacement.toJson()),
+              'created_at': sortableTime(replacement.createdAt),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      });
 
   /// Posts of paused books neither show nor count as stock (pausing one book must not starve the rest).
   static const _active = 'book_id NOT IN (SELECT id FROM books WHERE paused = 1)';

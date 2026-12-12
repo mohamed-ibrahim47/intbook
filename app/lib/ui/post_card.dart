@@ -164,11 +164,18 @@ class PostCard extends StatelessWidget {
   Future<void> _flag(BuildContext context, String postId) => showFlagDialog(context, postId);
 }
 
-/// "⚠ This is wrong": asks what is wrong and stores the note (posts and reels).
+/// "⚠ This is wrong": asks what is wrong, then saves the note and rewrites the post (posts and reels).
 Future<void> showFlagDialog(BuildContext context, String postId) async {
   final state = AppScope.of(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
   final note = await showDialog<String>(context: context, builder: (_) => const _FlagDialog());
-  if (note != null && note.trim().isNotEmpty) await state.flag(postId, note.trim());
+  if (note == null || note.trim().isEmpty) return;
+  // A rewrite takes a few seconds: say so, then show how it went.
+  if (state.hasProvider) messenger?.showSnackBar(const SnackBar(content: Text('Rewriting from the book…')));
+  final result = await state.flag(postId, note.trim());
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(result)));
 }
 
 /// Owns its text controller, so it outlives the dialog's closing animation.

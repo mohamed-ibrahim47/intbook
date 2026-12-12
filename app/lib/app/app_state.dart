@@ -7,6 +7,7 @@ import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/language.dart';
+import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
@@ -312,9 +313,28 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  Future<void> flag(String postId, String note) async {
+  /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.
+  /// The rewrite takes the old card's place. Returns one line for the reader.
+  Future<String> flag(String postId, String note) async {
     await services.repo.addFlag(postId, note);
+    final provider = await services.provider();
+    if (provider == null) {
+      await refresh();
+      return noteSavedMessage;
+    }
+    final r = await Regenerator(provider: provider, prompts: services.prompts, repo: services.repo, now: services.now).regenerate(postId, note);
+    final made = r.post;
+    if (made != null) {
+      List<FeedItem> swap(List<FeedItem> list) => [
+            for (final f in list)
+              f.post.id == postId ? FeedItem(post: made, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved) : f
+          ];
+      feed = swap(feed);
+      reels = swap(reels);
+      checks = swap(checks);
+    }
     await refresh();
+    return r.message;
   }
 
   /// Answers a quick check: moves its Leitner box (passed when correct) and keeps the card with its result.
