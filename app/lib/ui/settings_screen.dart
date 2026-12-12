@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -27,9 +28,37 @@ Future<void> exportLibraryFlow(BuildContext context) async {
   final now = state.services.now();
   String two(int n) => n.toString().padLeft(2, '0');
   final name = 'intbook-library-${now.year}-${two(now.month)}-${two(now.day)}.zip';
-  final bytes = await state.exportBytes();
-  final where = await saveArchiveFile(name, bytes);
-  if (where != null) messenger.showSnackBar(const SnackBar(content: Text('Library exported.')));
+  try {
+    final bytes = await _withProgress(context, 'Packing your library…', state.exportBytes);
+    final where = await saveArchiveFile(name, bytes);
+    if (where != null) messenger.showSnackBar(const SnackBar(content: Text('Library exported.')));
+  } on Object {
+    messenger.showSnackBar(const SnackBar(content: Text("Couldn't export the library. Try again.")));
+  }
+}
+
+/// A dialog that can't be dismissed while [work] runs, so a second tap can't start it again.
+Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Function() work) async {
+  final nav = Navigator.of(context, rootNavigator: true);
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(children: [
+          const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+          const SizedBox(width: 16),
+          Expanded(child: Text(label)),
+        ]),
+      ),
+    ),
+  ));
+  try {
+    return await work();
+  } finally {
+    nav.pop();
+  }
 }
 
 Future<void> importLibraryFlow(BuildContext context) async {
@@ -46,10 +75,17 @@ Future<void> importLibraryFlow(BuildContext context) async {
       ],
     ),
   );
-  if (sure != true) return;
-  final bytes = await pickArchiveFile();
-  if (bytes == null) return;
-  messenger.showSnackBar(SnackBar(content: Text(await state.importBytes(bytes))));
+  if (sure != true || !context.mounted) return;
+  final List<int>? bytes;
+  try {
+    bytes = await pickArchiveFile();
+  } on Object {
+    messenger.showSnackBar(const SnackBar(content: Text("Couldn't read that file.")));
+    return;
+  }
+  if (bytes == null || !context.mounted) return;
+  final message = await _withProgress(context, 'Importing the library…', () => state.importBytes(bytes!));
+  messenger.showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Settings (design §5.8, opened from Library): AI service and key, post language, history mode,
@@ -95,14 +131,7 @@ class SettingsScreen extends StatelessWidget {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: state.hasProvider
-                ? Row(children: [
-                    Icon(Icons.check_circle, color: theme.colorScheme.primary),
-                    const SizedBox(width: 8),
-                    const Expanded(child: Text('Key saved')),
-                    TextButton(onPressed: () => state.removeKey('gemini'), child: const Text('Remove')),
-                  ])
-                : const KeySetup(),
+            child: const _KeyCard(),
           ),
         ),
         header('Posts'),
@@ -167,5 +196,32 @@ class SettingsScreen extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// "Key saved · Remove", or the key setup. Once the setup shows it stays until "OK, continue" on the
+/// privacy notice: saving a key flips hasProvider (and notifies) before the notice appears.
+class _KeyCard extends StatefulWidget {
+  const _KeyCard();
+
+  @override
+  State<_KeyCard> createState() => _KeyCardState();
+}
+
+class _KeyCardState extends State<_KeyCard> {
+  bool _settingUp = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final theme = Theme.of(context);
+    if (!state.hasProvider) _settingUp = true;
+    if (_settingUp) return KeySetup(onSaved: () => setState(() => _settingUp = false));
+    return Row(children: [
+      Icon(Icons.check_circle, color: theme.colorScheme.primary),
+      const SizedBox(width: 8),
+      const Expanded(child: Text('Key saved')),
+      TextButton(onPressed: () => state.removeKey('gemini'), child: const Text('Remove')),
+    ]);
   }
 }

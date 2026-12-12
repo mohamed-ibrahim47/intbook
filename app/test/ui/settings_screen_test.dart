@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +49,20 @@ void main() {
     expect(find.textContaining("On Google's free tier"), findsOneWidget);
     await t.tap(find.text('OK, continue'));
     expect(saved, isTrue);
+  });
+
+  testWidgets('saving a key in Settings shows the privacy notice, then Key saved (M8 review C-1)', (t) async {
+    final s = FakeAppState(services, provider: false);
+    await t.pumpWidget(app(s, const SettingsScreen()));
+    await t.enterText(find.byType(TextField), 'AIzaTYPED');
+    await t.tap(find.text('Check and save'));
+    await t.pumpAndSettle();
+    expect(find.textContaining("On Google's free tier"), findsOneWidget);
+    await t.ensureVisible(find.text('OK, continue'));
+    await t.tap(find.text('OK, continue'));
+    await t.pumpAndSettle();
+    expect(find.text('Key saved', skipOffstage: false), findsOneWidget); // the card shrank; it may sit above the view
+    expect(find.textContaining("On Google's free tier", skipOffstage: false), findsNothing);
   });
 
   testWidgets('Settings: sections, coming-later choices, theme and language', (t) async {
@@ -121,6 +138,50 @@ void main() {
     expect(find.text('Library imported.'), findsOneWidget);
   });
 
+  testWidgets('a failed export or an unreadable file says so (M8 review I-2)', (t) async {
+    saveArchiveFile = (name, bytes) async => throw Exception('disk full');
+    pickArchiveFile = () async => throw const FileSystemException('gone');
+    addTearDown(() {
+      saveArchiveFile = defaultSaveArchiveFile;
+      pickArchiveFile = defaultPickArchiveFile;
+    });
+    await t.pumpWidget(app(FakeAppState(services), const SettingsScreen()));
+    for (final (label, message) in [('Export library', "Couldn't export the library. Try again."), ('Import library', "Couldn't read that file.")]) {
+      await t.scrollUntilVisible(find.text(label), 200);
+      await t.ensureVisible(find.text(label));
+      await t.pumpAndSettle();
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+      if (label == 'Import library') {
+        await t.tap(find.text('Replace'));
+        await t.pumpAndSettle();
+      }
+      expect(find.text(message), findsOneWidget);
+      ScaffoldMessenger.of(t.element(find.byType(SettingsScreen))).removeCurrentSnackBar();
+      await t.pumpAndSettle();
+    }
+  });
+
+  testWidgets('export shows a progress dialog that a tap outside cannot close (M8 review I-1)', (t) async {
+    final done = Completer<Uint8List>();
+    saveArchiveFile = (name, bytes) async => Uri.parse('content://x/$name');
+    addTearDown(() => saveArchiveFile = defaultSaveArchiveFile);
+    await t.pumpWidget(app(_SlowExport(services, done.future), const SettingsScreen()));
+    await t.scrollUntilVisible(find.text('Export library'), 200);
+    await t.ensureVisible(find.text('Export library'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Export library'));
+    await t.pump();
+    expect(find.text('Packing your library…'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pump();
+    expect(find.text('Packing your library…'), findsOneWidget);
+    done.complete(Uint8List(3));
+    await t.pumpAndSettle();
+    expect(find.text('Packing your library…'), findsNothing);
+    expect(find.text('Library exported.'), findsOneWidget);
+  });
+
   testWidgets('settings golden', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3;
@@ -128,4 +189,11 @@ void main() {
     await t.pumpWidget(app(FakeAppState(services), const SettingsScreen()));
     await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings.png'));
   });
+}
+
+class _SlowExport extends FakeAppState {
+  _SlowExport(super.services, this.bytes);
+  final Future<Uint8List> bytes;
+  @override
+  Future<Uint8List> exportBytes() => bytes;
 }

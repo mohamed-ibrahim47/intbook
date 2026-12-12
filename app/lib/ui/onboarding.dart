@@ -25,10 +25,15 @@ class _OnboardingState extends State<Onboarding> {
 
   void _next() => setState(() => _step++);
 
+  /// The key step keeps KeySetup on screen from the moment it shows until "OK, continue" on the
+  /// privacy notice: saving a key flips hasProvider (and notifies) before the notice appears.
+  bool _keyFlow = false;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = AppScope.of(context);
+    if (_step == 2 && !state.hasProvider) _keyFlow = true;
     Widget page({required String title, String? text, required List<Widget> body, required List<Widget> actions}) => Padding(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -79,15 +84,18 @@ class _OnboardingState extends State<Onboarding> {
       page(
         title: 'Your free Gemini key',
         body: [
-          if (state.hasProvider)
+          if (state.hasProvider && !_keyFlow)
             Card(
               child: ListTile(leading: Icon(Icons.check_circle, color: theme.colorScheme.primary), title: const Text('Key saved')),
             )
           else
-            KeySetup(onSaved: _next),
+            KeySetup(onSaved: () {
+              _keyFlow = false;
+              _next();
+            }),
         ],
         actions: [
-          if (state.hasProvider) FilledButton(onPressed: _next, child: const Text('Next')) else TextButton(onPressed: _next, child: const Text('Later')),
+          if (state.hasProvider && !_keyFlow) FilledButton(onPressed: _next, child: const Text('Next')) else TextButton(onPressed: _next, child: const Text('Later')),
         ],
       ),
       // 3. First book

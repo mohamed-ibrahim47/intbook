@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,6 +107,23 @@ void main() {
       }
       await expectRejected(ZipEncoder().encodeBytes(evil), 'This file is not an IntBook library.');
     });
+  });
+
+  test('an old book file that cannot be deleted does not fail an import that already happened (M8 review I-2)', () async {
+    final stale = File(p.join(toBooks.path, 'old.pdf'))..writeAsStringSync('old');
+    final open = stale.openSync(mode: FileMode.append); // Windows refuses to delete an open file
+    addTearDown(open.closeSync);
+    await importArchive(to, toBooks, await export());
+    expect((await to.books()).map((b) => b.title), ['Book k']);
+  });
+
+  test('multi-megabyte books round trip (M8 review I-1)', () async {
+    final rnd = Random(1); // incompressible, like a real PDF
+    final big = File(p.join(fromBooks.path, 'k.pdf'))..writeAsBytesSync(List.generate(6 << 20, (_) => rnd.nextInt(256)));
+    final bytes = await export();
+    expect(bytes.length, greaterThan(1 << 20));
+    await importArchive(to, toBooks, bytes);
+    expect(File(p.join(toBooks.path, 'k.pdf')).lengthSync(), big.lengthSync());
   });
 
   test('an export while posts are being written still imports cleanly', () async {

@@ -48,6 +48,20 @@ void main() {
     expect(s.calls, contains('onboarded'));
   });
 
+  testWidgets('saving a key shows the privacy notice before the next step (M8 review C-1)', (t) async {
+    final s = FakeAppState(services, provider: false, onboarded: false);
+    await t.pumpWidget(app(s));
+    await next(t, 'Start');
+    await next(t, 'Next');
+    await t.enterText(find.byType(TextField), 'AIzaTYPED');
+    await next(t, 'Check and save');
+    expect(s.calls, contains('key gemini AIzaTYPED'));
+    expect(find.textContaining("On Google's free tier"), findsOneWidget);
+    expect(find.text('Add your first book'), findsNothing);
+    await next(t, 'OK, continue');
+    expect(find.text('Add your first book'), findsOneWidget);
+  });
+
   testWidgets('skipping the key and the book still reaches the end', (t) async {
     final s = FakeAppState(services, provider: false, onboarded: false);
     await t.pumpWidget(app(s));
