@@ -7,6 +7,7 @@ import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
 import '../engine/language.dart';
+import '../engine/provider.dart';
 import '../engine/regenerator.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
@@ -56,6 +57,19 @@ class BookRow {
 /// Why the feed is empty (each has its own message).
 enum FeedBlock { none, noProvider, noBooks, error, mapping, waiting }
 
+/// A pasted key without the spaces, quotes and line breaks copying tends to add.
+String cleanKey(String raw) => raw.replaceAll(RegExp('[\\s"\'`]'), '');
+
+class KeyResult {
+  const KeyResult({required this.ok, required this.message});
+  final bool ok;
+  final String message;
+}
+
+/// Design §5.8: dark by default; light swaps it; system follows the phone.
+enum ThemeChoice { system, dark, light }
+
+
 class AppState extends ChangeNotifier {
   AppState(this.services);
 
@@ -85,6 +99,8 @@ class AppState extends ChangeNotifier {
 
   /// Language of new posts: 'en' or 'ar' (setting `language`). Old posts are never rewritten.
   String language = 'en';
+
+  ThemeChoice themeChoice = ThemeChoice.dark;
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -140,6 +156,8 @@ class AppState extends ChangeNotifier {
 
     historyMode = await repo.setting('history') == '1';
     language = await postLanguage(repo);
+    final theme = await repo.setting('theme');
+    themeChoice = ThemeChoice.values.where((t) => t.name == theme).firstOrNull ?? ThemeChoice.dark;
     feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
@@ -383,6 +401,39 @@ class AppState extends ChangeNotifier {
   Future<void> setMapBook(String? bookId) async {
     mapBook = bookId;
     await _rebuildMap();
+    notifyListeners();
+  }
+
+  /// Checks [raw] with a zero-token call and saves it only when the provider accepts it.
+  Future<KeyResult> saveKey(String provider, String raw) async {
+    final key = cleanKey(raw);
+    if (key.isEmpty) return const KeyResult(ok: false, message: 'Paste your key first.');
+    final bool accepted;
+    try {
+      accepted = await services.geminiFor(key).validateKey();
+    } on ProviderError catch (e) {
+      return KeyResult(
+          ok: false,
+          message: e.transient
+              ? "Couldn't reach Google. Check the connection and try again."
+              : 'Google could not check the key right now. Try again in a minute.');
+    }
+    if (!accepted) return const KeyResult(ok: false, message: 'Google did not accept this key. Copy it again from AI Studio.');
+    await services.keys.write(provider, key);
+    await services.repo.setSetting('provider', provider);
+    await refresh();
+    unawaited(fill());
+    return const KeyResult(ok: true, message: 'Key saved.');
+  }
+
+  Future<void> removeKey(String provider) async {
+    await services.keys.write(provider, null);
+    await refresh();
+  }
+
+  Future<void> setTheme(ThemeChoice choice) async {
+    themeChoice = choice;
+    await services.repo.setSetting('theme', choice.name);
     notifyListeners();
   }
 

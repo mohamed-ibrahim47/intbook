@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import 'app_scope.dart';
+import 'settings_screen.dart';
 
 Future<String?> pickBookFile() async {
   final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['pdf', 'epub']);
@@ -23,7 +24,7 @@ class LibraryScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Library', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: openSettings ?? () => _settingsPlaceholder(context))],
+        actions: [IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: openSettings ?? () => _openSettings(context))],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _add(context),
@@ -74,8 +75,8 @@ class LibraryScreen extends StatelessWidget {
       ..showSnackBar(SnackBar(content: Text(error ?? 'Added. Building its map…')));
   }
 
-  void _settingsPlaceholder(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Scaffold(appBar: AppBar(title: const Text('Settings')), body: const Center(child: Text('Settings come in a later version.')))));
+  void _openSettings(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
 }
 
 class _BookTile extends StatelessWidget {

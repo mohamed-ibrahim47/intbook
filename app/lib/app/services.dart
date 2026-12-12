@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -23,6 +24,7 @@ class AppServices {
     required this.models,
     required this.keys,
     this.providerOverride,
+    this.httpClient,
     Directory? booksDir,
     DateTime Function()? now,
   })  : booksDir = booksDir ?? Directory.systemTemp,
@@ -35,6 +37,9 @@ class AppServices {
 
   /// Tests inject a provider here; the app builds one from settings and the stored key.
   final AiProvider? providerOverride;
+
+  /// HTTP client for providers (tests pass a mock); null uses the default.
+  final http.Client? httpClient;
 
   /// Where imported book files are kept.
   final Directory booksDir;
@@ -69,15 +74,18 @@ class AppServices {
           return null; // e.g. secure storage unreadable after a backup restore
         }
         if (key == null || key.isEmpty) return null;
-        return GeminiProvider(
-          apiKey: key,
-          models: {ModelTier.cheap: models.geminiCheap, ModelTier.writer: models.geminiWriter},
-          quota: geminiQuota(),
-        );
+        return geminiFor(key);
       default:
         return null;
     }
   }
+
+  GeminiProvider geminiFor(String key) => GeminiProvider(
+        apiKey: key,
+        models: {ModelTier.cheap: models.geminiCheap, ModelTier.writer: models.geminiWriter},
+        quota: geminiQuota(),
+        client: httpClient,
+      );
 
   BookImporter importer() => BookImporter(repo: repo, booksDir: booksDir);
 

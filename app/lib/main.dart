@@ -50,18 +50,26 @@ class _IntBookAppState extends State<IntBookApp> {
   @override
   Widget build(BuildContext context) => AppScope(
         state: widget.state,
-        child: MaterialApp(
+        child: ListenableBuilder(
+          listenable: widget.state,
+          builder: (context, _) => MaterialApp(
           title: 'IntBook',
           debugShowCheckedModeBanner: false,
           theme: intbookTheme(Brightness.light),
           darkTheme: intbookTheme(Brightness.dark),
-          themeMode: ThemeMode.dark, // design §5.8: dark by default; Settings (M8) adds the choice
+          // Design §5.8: dark by default; Settings offers light and the phone's setting.
+          themeMode: switch (widget.state.themeChoice) {
+            ThemeChoice.system => ThemeMode.system,
+            ThemeChoice.dark => ThemeMode.dark,
+            ThemeChoice.light => ThemeMode.light,
+          },
           home: const HomeShell(tabs: [
             FeedScreen(),
             ReelsScreen(),
             MapScreen(),
             LibraryScreen(),
           ]),
+        ),
         ),
       );
 }

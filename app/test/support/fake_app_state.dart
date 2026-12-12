@@ -80,6 +80,35 @@ class FakeAppState extends AppState {
   }
 
   @override
+  Future<KeyResult> saveKey(String provider, String raw) async {
+    calls.add('key $provider ${cleanKey(raw)}');
+    hasProvider = true;
+    notifyListeners();
+    return const KeyResult(ok: true, message: 'Key saved.');
+  }
+
+  @override
+  Future<void> removeKey(String provider) async {
+    calls.add('remove key $provider');
+    hasProvider = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setTheme(ThemeChoice choice) async {
+    calls.add('theme ${choice.name}');
+    themeChoice = choice;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setLanguage(String code) async {
+    calls.add('language $code');
+    language = code;
+    notifyListeners();
+  }
+
+  @override
   Future<void> setHistoryMode(bool on) async {
     calls.add('history $on');
     historyMode = on;
