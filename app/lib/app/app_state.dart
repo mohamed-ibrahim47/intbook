@@ -331,8 +331,30 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleSave(String postId) async {
-    await services.repo.toggleSaved(postId);
+    await services.repo.toggleSaved(postId, at: services.now());
     await refresh();
+  }
+
+  /// The Saved list (paused books included: a bookmark is the reader's own).
+  Future<List<FeedItem>> savedItems() async {
+    final repo = services.repo;
+    final titles = {for (final b in await repo.books()) b.id: b.title};
+    final map = await repo.loadMap();
+    final statuses = <String, String>{};
+    final posts = await repo.savedPosts();
+    statuses.addAll(await repo.postStatuses(posts.map((p) => p.id)));
+    return [
+      for (final p in posts)
+        if (titles.containsKey(p.bookId))
+          FeedItem(
+            post: p,
+            bookTitle: titles[p.bookId]!,
+            conceptName: map.concepts[p.conceptId]?.name ?? '',
+            pages: await _pages(p),
+            saved: true,
+            seen: statuses[p.id] == 'seen',
+          )
+    ];
   }
 
   /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.

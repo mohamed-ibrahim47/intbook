@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import 'app_scope.dart';
 import 'logo.dart';
 import 'post_card.dart';
+import 'saved_screen.dart';
 import 'quiz_card.dart';
 
 String hhmm(DateTime t) {
@@ -21,6 +22,13 @@ class FeedScreen extends StatelessWidget {
       appBar: AppBar(
         titleSpacing: 16,
         title: const Row(children: [IntBookLogo(size: 30), SizedBox(width: 10), Text('IntBook', style: TextStyle(fontWeight: FontWeight.w800))]),
+        actions: [
+          IconButton(
+            tooltip: 'Saved',
+            icon: const Icon(Icons.bookmarks_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SavedScreen())),
+          ),
+        ],
         bottom: state.filling
             ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2))
             : null,

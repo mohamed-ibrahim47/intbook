@@ -110,7 +110,7 @@
   time; a rewrite uses today's language, not the post's; an "adds" rewrite may use an unseen twin; "Rewriting…"
   shown for history cards; link opening has no guard; `newer.url` not checked against sources; grounding links
   are Google redirect URLs (check display terms before release); `extractJson` vs braces in prose; small RTL
-  leftovers. **Before M11:** remove the committed `app/test/ui/failures/*.png` and git-ignore that folder.
+  leftovers. (The committed `app/test/ui/failures/*.png` were untracked and git-ignored in M8.)
 
 ## Spike findings
 

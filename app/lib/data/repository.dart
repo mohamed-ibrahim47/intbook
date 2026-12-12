@@ -348,11 +348,18 @@ class Repository {
       {for (final r in await db.query('quiz_state', columns: ['concept_id'], where: 'passed = 1')) r['concept_id'] as String};
 
   /// Flips a post's saved mark; returns the new state.
-  Future<bool> toggleSaved(String postId) async {
-    await db.rawUpdate('UPDATE posts SET saved = 1 - saved WHERE id = ?', [postId]);
+  Future<bool> toggleSaved(String postId, {DateTime? at}) async {
+    await db.rawUpdate('UPDATE posts SET saved = 1 - saved, saved_at = ? WHERE id = ?', [sortableTime(at ?? DateTime.now()), postId]);
     final rows = await db.query('posts', columns: ['saved'], where: 'id = ?', whereArgs: [postId]);
     return rows.isNotEmpty && rows.single['saved'] == 1;
   }
+
+  /// The Saved list: newest save first, seen ones included; dropped and flagged versions left out.
+  Future<List<Post>> savedPosts() async => [
+        for (final r in await db.query('posts',
+            columns: ['json'], where: "saved = 1 AND status NOT IN ('dropped','flagged')", orderBy: 'saved_at DESC, created_at DESC'))
+          Post.fromJson(jsonDecode(r['json'] as String) as Map)
+      ];
 
   Future<Set<String>> savedPostIds() async =>
       {for (final r in await db.query('posts', columns: ['id'], where: 'saved = 1')) r['id'] as String};

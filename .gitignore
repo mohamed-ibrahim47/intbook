@@ -11,3 +11,6 @@ keystore.properties
 .superpowers/
 debug-symbols/
 .env
+
+# Golden-test failure images (written by flutter test on a mismatch)
+**/test/**/failures/
