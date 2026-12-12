@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import 'app_scope.dart';
+import 'github_setup.dart';
 import 'key_setup.dart';
 
 /// Saves the archive where the reader picks (system "save as"). Replaced in tests.
@@ -120,18 +121,23 @@ class SettingsScreen extends StatelessWidget {
             ListTile(
               leading: Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
               title: const Text('Gemini (free)'),
-              subtitle: Text(state.hasProvider ? 'Your own free Google AI Studio key' : 'Add your key below'),
-              trailing: Icon(Icons.radio_button_checked, color: theme.colorScheme.primary),
+              subtitle: Text(state.claudeCode
+                  ? 'Tap to write with Gemini again'
+                  : state.hasProvider
+                      ? 'Your own free Google AI Studio key'
+                      : 'Add your key below'),
+              trailing: Icon(state.claudeCode ? Icons.radio_button_unchecked : Icons.radio_button_checked, color: theme.colorScheme.primary),
+              onTap: state.claudeCode ? state.useGemini : null,
             ),
             later('Claude API key', Icons.key_outlined),
-            later('My Claude Code', Icons.terminal),
+            claudeCodeChoice(context),
           ]),
         ),
         const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: const _KeyCard(),
+            child: state.claudeCode ? ClaudeCodeHowTo(status: state.ccStatus) : const _KeyCard(),
           ),
         ),
         header('Posts'),
@@ -224,4 +230,34 @@ class _KeyCardState extends State<_KeyCard> {
       TextButton(onPressed: () => state.removeKey('gemini'), child: const Text('Remove')),
     ]);
   }
+}
+
+/// "My Claude Code" in the list of AI services: disabled until the GitHub app is registered
+/// (client id), selected in Claude Code mode, otherwise it opens the GitHub sign-in.
+Widget claudeCodeChoice(BuildContext context, {VoidCallback? onSetUp}) {
+  final state = AppScope.of(context);
+  final theme = Theme.of(context);
+  if (state.services.githubClientId.isEmpty) {
+    return const ListTile(enabled: false, leading: Icon(Icons.terminal), title: Text('My Claude Code'), subtitle: Text('Needs setup at release'));
+  }
+  return ListTile(
+    leading: Icon(Icons.terminal, color: theme.colorScheme.primary),
+    title: const Text('My Claude Code'),
+    subtitle: const Text('Your Claude plan writes the posts, through a private GitHub repo'),
+    trailing: state.claudeCode ? Icon(Icons.radio_button_checked, color: theme.colorScheme.primary) : const Icon(Icons.radio_button_unchecked),
+    onTap: state.claudeCode
+        ? null
+        : () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (c) => Scaffold(
+                appBar: AppBar(title: const Text('My Claude Code')),
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: GitHubSetup(onDone: () {
+                    Navigator.of(c).pop();
+                    onSetUp?.call();
+                  }),
+                ),
+              ),
+            )),
+  );
 }

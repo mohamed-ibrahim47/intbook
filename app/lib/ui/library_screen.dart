@@ -36,9 +36,11 @@ class LibraryScreen extends StatelessWidget {
         children: [
           Card(
             child: ListTile(
-              leading: Icon(state.hasProvider ? Icons.auto_awesome : Icons.key_off_outlined, color: theme.colorScheme.primary),
-              title: Text(state.hasProvider ? 'Gemini (free)' : 'No AI key yet'),
-              subtitle: Text(state.hasProvider ? state.quotaLine : 'Open Settings to add one.'),
+              leading: Icon(state.claudeCode ? Icons.terminal : state.hasProvider ? Icons.auto_awesome : Icons.key_off_outlined, color: theme.colorScheme.primary),
+              title: Text(state.claudeCode ? 'My Claude Code' : state.hasProvider ? 'Gemini (free)' : 'No AI key yet'),
+              subtitle: Text(state.claudeCode
+                  ? (!state.hasProvider ? 'Sign in to GitHub again in Settings.' : state.ccStatus.isEmpty ? 'intbook-library on GitHub · run /intbook next' : state.ccStatus)
+                  : state.hasProvider ? state.quotaLine : 'Open Settings to add one.'),
             ),
           ),
           Card(

@@ -59,6 +59,16 @@
   saved/remove, language, history mode, theme System/Dark/Light, export/import); Saved list from the feed's
   bookmark icon; export/import as one zip (manifest + every table's rows as JSON + book files, never keys;
   everything checked before anything changes).
+- 2026-12-12: **M9 built** (branch `m9-claude-code`): Claude Code mode. `library-template/` (repo
+  `CLAUDE.md`, `/intbook` skill with `next` and `map`, engine copy, empty `books/ feed/ state/`) bundled as
+  `assets/library_template.json` by `tool/sync_engine.dart`; `engine/schemas/feed_pack.json`. GitHub
+  device-flow sign-in (`lib/sync/github.dart`, token only in the key store), private `intbook-library`
+  created from the template; sync pushes `books/<id>/book.json` + `pages.jsonl` (never the PDF/EPUB) and
+  `state/{progress,settings,flags}.json`, pulls `books/<id>/map.json` + `feed/*.json` from `main` and every
+  `claude/*` branch, each file once, every post quote-checked (failures go back in `flags.json`).
+  **User step before release:** register a GitHub OAuth App (device flow enabled) and put its public
+  client id in `app/lib/sync/github_config.dart`; until then "My Claude Code" shows "Needs setup at release".
+  Not yet run against real GitHub or a real Claude Code session (needs the client id).
 - **Known limit (M8 review I-1):** export/import hold the whole archive in memory (zipping runs on a
   background isolate with a progress dialog, so the screen keeps drawing). A library of several 30 MB
   PDFs could run out of memory on a small phone; streaming to a temp file is the fix if that shows up.

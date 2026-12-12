@@ -29,7 +29,8 @@ void main() {
     await next(t, 'Start');
     expect(find.text('How should IntBook write?'), findsOneWidget);
     expect(find.text('Gemini (free)'), findsOneWidget);
-    expect(find.text('Coming in a later version'), findsNWidgets(2));
+    expect(find.text('Coming in a later version'), findsOneWidget); // Claude API key (M10)
+    expect(find.text('Needs setup at release'), findsOneWidget); // My Claude Code without a GitHub client id
     await next(t, 'Next');
     expect(find.text('Get my free key'), findsOneWidget);
     await next(t, 'Later');

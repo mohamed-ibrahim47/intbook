@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_scope.dart';
 import 'key_setup.dart';
+import 'settings_screen.dart' show claudeCodeChoice;
 import 'library_screen.dart' show addBookFlow;
 import 'logo.dart';
 
@@ -74,7 +75,7 @@ class _OnboardingState extends State<Onboarding> {
                 trailing: Icon(Icons.radio_button_checked, color: theme.colorScheme.primary),
               ),
               const ListTile(enabled: false, leading: Icon(Icons.key_outlined), title: Text('Claude API key'), subtitle: Text('Coming in a later version')),
-              const ListTile(enabled: false, leading: Icon(Icons.terminal), title: Text('My Claude Code'), subtitle: Text('Coming in a later version')),
+              claudeCodeChoice(context, onSetUp: () => setState(() => _step = 3)), // signed in: on to the first book
             ]),
           ),
         ],

@@ -7,10 +7,6 @@ import 'post_card.dart';
 import 'saved_screen.dart';
 import 'quiz_card.dart';
 
-String hhmm(DateTime t) {
-  final l = t.toLocal();
-  return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
-}
 
 class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key});
@@ -61,7 +57,7 @@ class FeedScreen extends StatelessWidget {
 }
 
 /// Why there is nothing to show, as (icon, title, text); the Feed and Reels tabs share it.
-(IconData, String, String) emptyReason(AppState state) => switch (state.block) {
+(IconData, String, String) emptyReason(AppState state) => state.claudeCode ? _claudeCodeReason(state) : switch (state.block) {
       FeedBlock.noProvider => (Icons.key_outlined, 'No AI set up yet', 'Set up an AI key in Library › Settings, then pull down to start.'),
       FeedBlock.noBooks => (Icons.menu_book_outlined, 'Nothing to read yet', 'Add a book in Library. Posts start once its map is built.'),
       FeedBlock.error => (Icons.error_outline, 'Something went wrong', state.errorText),
@@ -71,6 +67,14 @@ class FeedScreen extends StatelessWidget {
         }(),
       FeedBlock.waiting => (Icons.hourglass_bottom, 'Back soon', "Today's free quota is used up. More posts after ${hhmm(state.lastFill!.waitingUntil!)}."),
       FeedBlock.none => (Icons.edit_note, 'Writing your posts', 'Pull down to fetch the next posts.'),
+    };
+
+/// Claude Code mode: the reader's Claude Code writes the posts, so the empty feed points there.
+(IconData, String, String) _claudeCodeReason(AppState state) => switch (state.block) {
+      FeedBlock.noProvider => (Icons.key_off_outlined, 'GitHub sign-in needed', 'Sign in to GitHub again in Library › Settings.'),
+      FeedBlock.noBooks => (Icons.menu_book_outlined, 'Nothing to read yet', 'Add a book in Library. The app sends its text to your private library.'),
+      FeedBlock.error => (Icons.error_outline, 'Something went wrong', state.errorText),
+      _ => (Icons.terminal, 'Waiting for Claude Code', 'Run /intbook next in Claude Code, then pull down here.'),
     };
 
 class EmptyMessage extends StatelessWidget {

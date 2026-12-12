@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -12,6 +13,9 @@ import '../engine/gemini_provider.dart';
 import '../engine/prompts.dart';
 import '../engine/provider.dart';
 import '../engine/quota.dart';
+import '../sync/github.dart';
+import '../sync/github_config.dart';
+import '../sync/library_sync.dart';
 import 'book_importer.dart';
 import 'key_store.dart';
 import 'models_config.dart';
@@ -27,8 +31,11 @@ class AppServices {
     this.httpClient,
     Directory? booksDir,
     DateTime Function()? now,
+    this.githubClientId = defaultGithubClientId,
+    Future<Map<String, String>> Function()? loadTemplate,
   })  : booksDir = booksDir ?? Directory.systemTemp,
-        now = now ?? DateTime.now;
+        now = now ?? DateTime.now,
+        loadTemplate = loadTemplate ?? _bundledTemplate;
 
   final Repository repo;
   final Prompts prompts;
@@ -44,6 +51,29 @@ class AppServices {
   /// Where imported book files are kept.
   final Directory booksDir;
   final DateTime Function() now;
+
+  /// The GitHub OAuth App's public client id; empty → Claude Code mode "Needs setup at release".
+  final String githubClientId;
+
+  /// library-template/ as path → text (bundled as one asset by tool/sync_engine.dart).
+  final Future<Map<String, String>> Function() loadTemplate;
+
+  static Future<Map<String, String>> _bundledTemplate() async =>
+      (jsonDecode(await rootBundle.loadString('assets/library_template.json')) as Map).cast<String, String>();
+
+  /// Claude Code mode's link to the reader's private repo, or null when not signed in.
+  Future<LibrarySync?> librarySync() async {
+    if (await providerName() != 'claude_code') return null;
+    final String? token;
+    try {
+      token = await keys.read('github');
+    } on Object {
+      return null;
+    }
+    final owner = await repo.setting('cc:owner');
+    if (token == null || token.isEmpty || owner == null) return null;
+    return LibrarySync(repo: repo, remote: GitHubRepo(token: token, owner: owner, name: libraryRepoName, client: httpClient));
+  }
 
   static Future<AppServices> open() async {
     final docs = await getApplicationDocumentsDirectory();
