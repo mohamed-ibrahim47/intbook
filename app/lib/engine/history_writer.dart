@@ -4,6 +4,7 @@ import '../core/concept_map.dart';
 import '../core/post.dart';
 import '../data/repository.dart';
 import 'json_call.dart';
+import 'language.dart';
 import 'prompts.dart';
 import 'provider.dart';
 
@@ -26,7 +27,8 @@ class HistoryWriter {
 
   Future<List<Post>> write(List<Concept> concepts) async {
     if (concepts.isEmpty) return const [];
-    final request = await _request(concepts);
+    final language = await postLanguage(repo);
+    final request = await _request(concepts, language);
     final wanted = {for (final c in concepts) c.id: c};
 
     AiResponse? res;
@@ -54,7 +56,7 @@ class HistoryWriter {
         conceptId: c.id,
         bookId: c.bookId,
         kind: PostKind.history,
-        language: 'en',
+        language: language,
         source: links.isEmpty ? SourceLabel.general : SourceLabel.web,
         citations: const [],
         title: item['title'] is String ? item['title'] as String : c.name,
@@ -76,8 +78,8 @@ class HistoryWriter {
     return NewerNote(text: (raw['text'] as String).trim(), url: web ? url : null);
   }
 
-  Future<AiRequest> _request(List<Concept> concepts) async {
-    final b = StringBuffer('CONCEPTS\n');
+  Future<AiRequest> _request(List<Concept> concepts, String language) async {
+    final b = StringBuffer(languageLine(language))..write('CONCEPTS\n');
     for (final c in concepts) {
       b.writeln('- ${c.id} | ${c.name} | ${c.summary} | book: ${await repo.bookTitle(c.bookId)}');
     }

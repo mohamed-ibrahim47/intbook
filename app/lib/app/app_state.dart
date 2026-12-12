@@ -6,6 +6,7 @@ import '../core/concept_map.dart';
 import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
+import '../engine/language.dart';
 import '../engine/quota.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
@@ -80,6 +81,9 @@ class AppState extends ChangeNotifier {
 
   /// History mode (design §5.4): history cards join the feed. Setting `history` = '1'.
   bool historyMode = false;
+
+  /// Language of new posts: 'en' or 'ar' (setting `language`). Old posts are never rewritten.
+  String language = 'en';
   String quotaLine = '';
   bool hasProvider = false;
   bool filling = false;
@@ -134,6 +138,7 @@ class AppState extends ChangeNotifier {
     }
 
     historyMode = await repo.setting('history') == '1';
+    language = await postLanguage(repo);
     feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
@@ -345,6 +350,12 @@ class AppState extends ChangeNotifier {
   Future<void> setMapBook(String? bookId) async {
     mapBook = bookId;
     await _rebuildMap();
+    notifyListeners();
+  }
+
+  Future<void> setLanguage(String code) async {
+    language = code == 'ar' ? 'ar' : 'en';
+    await services.repo.setSetting('language', language);
     notifyListeners();
   }
 

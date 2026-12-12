@@ -99,7 +99,10 @@ class PostCard extends StatelessWidget {
     final state = AppScope.of(context);
     final p = item.post;
     return Card(
-      child: Padding(
+      child: Directionality(
+        // Arabic posts read right to left; MarkdownLite keeps code blocks left to right.
+        textDirection: p.language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
@@ -153,6 +156,7 @@ class PostCard extends StatelessWidget {
             ),
           ]),
         ]),
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../core/quote_check.dart';
 import '../core/text_unit.dart';
 import '../data/repository.dart';
 import 'json_call.dart';
+import 'language.dart';
 import 'prompts.dart';
 import 'provider.dart';
 
@@ -52,15 +53,16 @@ class PostWriter {
     if (jobs.any((j) => j.concept.bookId != bookId)) throw ArgumentError('all jobs of one write share a book');
 
     final sent = await _unitsFor(jobs);
+    final language = await postLanguage(repo);
     final posts = <Post>[];
     var pending = jobs;
     for (var attempt = 0; attempt < 2 && pending.isNotEmpty; attempt++) {
-      final items = await completeParsed(provider, await _request(pending, sent, strict: attempt > 0), _parse);
+      final items = await completeParsed(provider, await _request(pending, sent, language, strict: attempt > 0), _parse);
       final failed = <WriteJob>[];
       final passed = <Post>[];
       for (final j in pending) {
         final item = items[j.concept.id];
-        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length + passed.length);
+        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length + passed.length, language);
         if (made == null) {
           failed.add(j);
         } else {
@@ -101,8 +103,8 @@ class PostWriter {
     return out;
   }
 
-  Future<AiRequest> _request(List<WriteJob> jobs, Map<String, List<TextUnit>> sent, {required bool strict}) async {
-    final b = StringBuffer('CONCEPTS\n');
+  Future<AiRequest> _request(List<WriteJob> jobs, Map<String, List<TextUnit>> sent, String language, {required bool strict}) async {
+    final b = StringBuffer(languageLine(language))..write('CONCEPTS\n');
     for (final j in jobs) {
       final c = j.concept;
       final units = sent[c.id]!.map((u) => u.index).join(', ');
@@ -125,7 +127,7 @@ class PostWriter {
   }
 
   /// Builds the concept's posts, or null when any part fails the source-of-truth rules.
-  Future<List<Post>?> _gate(WriteJob j, Map item, List<TextUnit> sent, int order) async {
+  Future<List<Post>?> _gate(WriteJob j, Map item, List<TextUnit> sent, int order, String language) async {
     final c = j.concept;
     final allowed = {for (final u in sent) u.index};
     Future<List<Citation>?> cites(Object? raw) async {
@@ -167,7 +169,7 @@ class PostWriter {
           conceptId: c.id,
           bookId: c.bookId,
           kind: kind,
-          language: 'en',
+          language: language,
           source: SourceLabel.book,
           citations: cs,
           title: title,
