@@ -1,13 +1,31 @@
 import 'package:sqflite/sqflite.dart';
 
+/// The schema version. To change the schema after release: bump this, add the step to
+/// [intbookMigrations] under the new number, and change `onCreate` so new installs match.
 const intbookDbVersion = 1;
 
+/// One schema step, run inside the open's transaction.
+typedef Migration = Future<void> Function(Transaction tx);
+
+/// Upgrade steps keyed by the version they lead to (2 = from 1 to 2).
+final Map<int, Migration> intbookMigrations = {};
+
 /// Opens (and on first run creates) the app database. Tests pass `inMemoryDatabasePath`
-/// after setting `databaseFactory = databaseFactoryFfi`.
-Future<Database> openIntbookDb(String path) => openDatabase(
+/// after setting `databaseFactory = databaseFactoryFfi`. An older library is upgraded step by step;
+/// one from a newer app is refused (never wiped).
+Future<Database> openIntbookDb(String path, {int version = intbookDbVersion, Map<int, Migration>? migrations}) => openDatabase(
       path,
-      version: intbookDbVersion,
+      version: version,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onUpgrade: (db, from, to) async {
+        final steps = migrations ?? intbookMigrations;
+        for (var v = from + 1; v <= to; v++) {
+          final step = steps[v];
+          if (step == null) throw StateError('No database migration to version $v.');
+          await db.transaction(step);
+        }
+      },
+      onDowngrade: (db, from, to) => throw StateError('This library was made by a newer IntBook. Update the app.'),
       onCreate: (db, _) async {
         final b = db.batch();
         b.execute('''CREATE TABLE books(

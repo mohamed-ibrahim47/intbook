@@ -84,11 +84,9 @@
   `replacePost` doesn't copy `saved_at`; Saved reloads on every notify; the whole MaterialApp rebuilds
   on every notify; key Remove has no confirm; a secure-storage write error leaves "Checking…"; archive
   schemaVersion isn't tied to the DB version; the export-during-fill test uses one connection.
-- **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
-  installed). Add a version bump + migrations before any APK reaches a phone.
-
-## Decisions made while building
-
+- **DB upgrades (M11):** `intbookDbVersion` is 1 at release. To change the schema: bump it, add the step
+  to `intbookMigrations` in `app/lib/data/database.dart` under the new number, and update `onCreate`.
+  A library from a newer app is refused, never wiped.
 - Chapters come from outline entries that look like chapters (`Chapter 5`, `5. Title`, `Appendix A`), not
   from outline depth; pages before the first chapter are "Front matter".
 - Printed page numbers are read from the running footer/header; if under half the pages have one, the whole
