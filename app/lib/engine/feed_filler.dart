@@ -22,12 +22,20 @@ const historyTarget = 3;
 const maxWriteFailures = 3;
 
 /// 401/403, or Gemini's 400 "API key not valid".
-bool isKeyRejection(ProviderError e) =>
-    e.status == 401 || e.status == 403 || (e.status == 400 && e.message.toLowerCase().contains('api key'));
+bool isKeyRejection(ProviderError e) => e.account && !e.billing;
 
 class FillResult {
   const FillResult(
-      {this.written = 0, this.dropped = 0, this.waitingUntil, this.mappingBooks = const [], this.errors = const [], this.keyRejected = false});
+      {this.written = 0,
+      this.dropped = 0,
+      this.waitingUntil,
+      this.mappingBooks = const [],
+      this.errors = const [],
+      this.keyRejected = false,
+      this.billing = false});
+
+  /// The account has no credit left (Claude API): the fill stopped at the first request.
+  final bool billing;
 
   /// The provider refused the key (wrong, revoked or restricted): only the reader can fix that.
   final bool keyRejected;
@@ -78,16 +86,27 @@ class FeedFiller {
 
   Future<FillResult> _fill() async {
     final errors = <String>[];
-    var keyRejected = false;
+    var keyRejected = false, billing = false;
     void failed(String what, ProviderError e) {
       errors.add('$what$e');
-      keyRejected |= isKeyRejection(e);
+      if (e.account) {
+        // Every other request would fail the same way: stop here, before any failure counter moves.
+        billing = e.billing;
+        keyRejected = !e.billing;
+        throw _AccountStop();
+      }
     }
     final mapping = <String>[];
     var written = 0, dropped = 0;
     DateTime? mapWait;
     FillResult result({DateTime? waitingUntil}) => FillResult(
-        written: written, dropped: dropped, waitingUntil: waitingUntil ?? mapWait, mappingBooks: mapping, errors: errors, keyRejected: keyRejected);
+        written: written,
+        dropped: dropped,
+        waitingUntil: waitingUntil ?? mapWait,
+        mappingBooks: mapping,
+        errors: errors,
+        keyRejected: keyRejected,
+        billing: billing);
 
     try {
       // 1. Maps first: a book's posts start only when its whole map is done.
@@ -209,6 +228,8 @@ class FeedFiller {
       return result();
     } on QuotaExhausted catch (e) {
       return result(waitingUntil: e.resetsAt);
+    } on _AccountStop {
+      return result();
     }
   }
 
@@ -219,3 +240,5 @@ class FeedFiller {
     return n;
   }
 }
+
+class _AccountStop implements Exception {}

@@ -106,12 +106,9 @@ class SettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
           child: Text(t.toUpperCase(), style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.onSurfaceVariant, letterSpacing: 0.8)),
         );
-    Widget later(String title, IconData icon) => ListTile(
-          enabled: false,
-          leading: Icon(icon),
-          title: Text(title),
-          subtitle: const Text('Coming in a later version'),
-        );
+    final gemini = !state.claudeCode && state.provider != 'claude';
+    final claude = !state.claudeCode && state.provider == 'claude';
+    Widget radio(bool on) => Icon(on ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: on ? theme.colorScheme.primary : null);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 32), children: [
@@ -121,15 +118,21 @@ class SettingsScreen extends StatelessWidget {
             ListTile(
               leading: Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
               title: const Text('Gemini (free)'),
-              subtitle: Text(state.claudeCode
+              subtitle: Text(!gemini
                   ? 'Tap to write with Gemini again'
                   : state.hasProvider
                       ? 'Your own free Google AI Studio key'
                       : 'Add your key below'),
-              trailing: Icon(state.claudeCode ? Icons.radio_button_unchecked : Icons.radio_button_checked, color: theme.colorScheme.primary),
-              onTap: state.claudeCode ? state.useGemini : null,
+              trailing: radio(gemini),
+              onTap: gemini ? null : state.useGemini,
             ),
-            later('Claude API key', Icons.key_outlined),
+            ListTile(
+              leading: Icon(Icons.key_outlined, color: theme.colorScheme.primary),
+              title: const Text('Claude API key'),
+              subtitle: Text(claude && state.claudeModelName.isNotEmpty ? 'Model: ${state.claudeModelName}' : 'Your own Anthropic key, paid per use'),
+              trailing: radio(claude),
+              onTap: claude ? null : () => state.chooseProvider('claude'),
+            ),
             claudeCodeChoice(context),
           ]),
         ),
@@ -138,7 +141,7 @@ class SettingsScreen extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: !state.claudeCode
-                ? const _KeyCard()
+                ? _KeyCard(key: ValueKey(state.provider), provider: claude ? 'claude' : 'gemini')
                 : state.hasProvider
                     ? ClaudeCodeHowTo(status: state.ccStatus)
                     : const GitHubSetup(), // signed out (token revoked, or a library restored on a new phone)
@@ -212,7 +215,9 @@ class SettingsScreen extends StatelessWidget {
 /// "Key saved · Remove", or the key setup. Once the setup shows it stays until "OK, continue" on the
 /// privacy notice: saving a key flips hasProvider (and notifies) before the notice appears.
 class _KeyCard extends StatefulWidget {
-  const _KeyCard();
+  const _KeyCard({super.key, required this.provider});
+
+  final String provider;
 
   @override
   State<_KeyCard> createState() => _KeyCardState();
@@ -226,13 +231,40 @@ class _KeyCardState extends State<_KeyCard> {
     final state = AppScope.of(context);
     final theme = Theme.of(context);
     if (!state.hasProvider) _settingUp = true;
-    if (_settingUp) return KeySetup(onSaved: () => setState(() => _settingUp = false));
-    return Row(children: [
+    if (_settingUp) return KeySetup(provider: widget.provider, onSaved: () => setState(() => _settingUp = false));
+    final saved = Row(children: [
       Icon(Icons.check_circle, color: theme.colorScheme.primary),
       const SizedBox(width: 8),
       const Expanded(child: Text('Key saved')),
-      TextButton(onPressed: () => state.removeKey('gemini'), child: const Text('Remove')),
+      TextButton(onPressed: () => state.removeKey(widget.provider), child: const Text('Remove')),
     ]);
+    if (widget.provider != 'claude') return saved;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      saved,
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(child: Text('Model: ${state.claudeModelName}', style: theme.textTheme.bodyMedium)),
+        TextButton(onPressed: () => _changeModel(context), child: const Text('Change model')),
+      ]),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: state.claudeWebSearch,
+        onChanged: state.setClaudeWebSearch,
+        title: Text(claudeWebSearchLabel, style: theme.textTheme.bodyMedium),
+      ),
+    ]);
+  }
+
+  Future<void> _changeModel(BuildContext context) async {
+    final state = AppScope.of(context);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Claude model'),
+        content: SingleChildScrollView(child: ClaudeModelList(selected: state.claudeModel, onPick: (m) => Navigator.of(c).pop(m))),
+      ),
+    );
+    if (picked != null && picked != state.claudeModel) await state.setClaudeModel(picked);
   }
 }
 

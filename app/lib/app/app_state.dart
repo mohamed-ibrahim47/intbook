@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../core/concept_map.dart';
+import '../core/cost.dart';
 import '../core/map_model.dart';
 import '../core/post.dart';
 import '../engine/feed_filler.dart';
@@ -52,6 +53,7 @@ class BookRow {
     required this.mappedChapters,
     required this.concepts,
     required this.seen,
+    this.units = 0,
   });
 
   final String id;
@@ -62,6 +64,9 @@ class BookRow {
   final int mappedChapters;
   final int concepts;
   final int seen;
+
+  /// Pages or sections (for the Claude cost estimate).
+  final int units;
 }
 
 /// Why the feed is empty (each has its own message).
@@ -117,6 +122,16 @@ class AppState extends ChangeNotifier {
   String quotaLine = '';
   bool hasProvider = false;
 
+  /// Which service writes: 'gemini', 'claude' (API key) or 'claude_code'.
+  String provider = 'gemini';
+
+  /// Claude API mode: the picked model id (setting `claude_model`), and this month's spend.
+  String? claudeModel;
+  String spentLine = '';
+
+  /// Claude API mode: history cards may search the web (billed extra; setting `claude_web_search`).
+  bool claudeWebSearch = false;
+
   /// Claude Code mode (setting `provider` = claude_code): the reader's Claude Code writes, the app syncs.
   bool claudeCode = false;
 
@@ -127,7 +142,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> refresh() async {
     final repo = services.repo;
-    claudeCode = await services.providerName() == 'claude_code';
+    provider = await services.providerName();
+    claudeCode = provider == 'claude_code';
+    claudeModel = await repo.setting('claude_model');
+    claudeWebSearch = await repo.setting('claude_web_search') == '1';
+    spentLine = provider == 'claude' ? await _spentLine() : '';
+    final unitCounts = await repo.unitCounts();
     hasProvider = claudeCode ? await services.librarySync() != null : await services.provider() != null;
     final rows = await repo.books();
     final progress = await repo.bookProgress();
@@ -142,6 +162,7 @@ class AppState extends ChangeNotifier {
           mappedChapters: progress[b.id]?.mapped ?? 0,
           concepts: progress[b.id]?.concepts ?? 0,
           seen: progress[b.id]?.seen ?? 0,
+          units: unitCounts[b.id] ?? 0,
         )
     ];
     final active = {for (final b in rows) if (!b.paused) b.id: b.title};
@@ -247,6 +268,28 @@ class AppState extends ChangeNotifier {
     if (first == last || !first.startsWith('p. ') || !last.startsWith('p. ')) return first;
     return '$first–${last.substring(3)}';
   }
+
+  /// "≈ $1.50 spent this month": this month's Claude usage at each model's price.
+  Future<String> _spentLine() async {
+    final n = services.now().toUtc();
+    final month = '${n.year}-${n.month.toString().padLeft(2, '0')}';
+    var total = 0.0;
+    for (final e in services.models.claudeModels.entries) {
+      final u = await services.repo.usage('claude', e.key, month);
+      total += dollars(u.inputTokens, u.outputTokens, e.value.inPerM, e.value.outPerM);
+    }
+    return '≈ ${money(total)} spent this month';
+  }
+
+  /// Claude API mode, a book still being read: "≈ $2.22 to read with Sonnet 5.5"; empty otherwise.
+  String bookCostLine(BookRow b) {
+    final m = services.models.claudeModels[claudeModel];
+    if (provider != 'claude' || m == null || b.status == 'ready' || b.units == 0) return '';
+    return '≈ ${money(estimateBook(b.units, m.inPerM, m.outPerM))} to read with ${m.name}';
+  }
+
+  /// The picked Claude model's display name ("Sonnet 5.5"), or ''.
+  String get claudeModelName => services.models.claudeModels[claudeModel]?.name ?? '';
 
   Future<String> _quotaLine() async {
     if (await services.providerName() != 'gemini') return '';
@@ -375,16 +418,32 @@ class AppState extends ChangeNotifier {
   }
 
   /// Back to Gemini (the GitHub sign-in and the repo stay, for later).
-  Future<void> useGemini() async {
-    await services.repo.setSetting('provider', 'gemini');
+  Future<void> useGemini() => chooseProvider('gemini');
+
+  /// Writes with 'gemini' or 'claude' from now on; each keeps its own key, so switching back needs no
+  /// new key. With no key yet, hasProvider is false and Settings shows that service's key setup.
+  Future<void> chooseProvider(String name) async {
+    await services.repo.setSetting('provider', name);
     await refresh();
+  }
+
+  Future<void> setClaudeModel(String model) async {
+    await services.repo.setSetting('claude_model', model);
+    await refresh();
+  }
+
+  Future<void> setClaudeWebSearch(bool on) async {
+    await services.repo.setSetting('claude_web_search', on ? '1' : '0');
+    claudeWebSearch = on;
+    notifyListeners();
   }
 
   /// What the reader sees when the last fill failed.
   String get errorText {
     final last = lastFill;
     if (last == null) return '';
-    if (last.keyRejected) return 'Gemini refused the API key. Check it in Library › Settings.';
+    if (last.billing) return 'Your Anthropic credit balance is too low. Add credit in the Claude Console.';
+    if (last.keyRejected) return '${provider == 'claude' ? 'Claude' : 'Gemini'} refused the API key. Check it in Library › Settings.';
     if (last.errors.isEmpty) return '';
     final first = last.errors.first;
     return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. Pull down to try again.';
@@ -524,21 +583,30 @@ class AppState extends ChangeNotifier {
   }
 
   /// Checks [raw] with a zero-token call and saves it only when the provider accepts it.
-  Future<KeyResult> saveKey(String provider, String raw) async {
+  /// Checks a key with its service (no tokens spent) and saves it. Claude needs a [model] picked.
+  Future<KeyResult> saveKey(String provider, String raw, {String? model, bool webSearch = false}) async {
     final key = cleanKey(raw);
+    final claude = provider == 'claude';
+    if (claude && model == null) return const KeyResult(ok: false, message: 'Pick a model first.');
     if (key.isEmpty) return const KeyResult(ok: false, message: 'Paste your key first.');
+    final who = claude ? 'Anthropic' : 'Google';
     final bool accepted;
     try {
-      accepted = await services.geminiFor(key).validateKey();
+      accepted = await (claude ? services.claudeFor(key, model!).validateKey() : services.geminiFor(key).validateKey());
     } on ProviderError catch (e) {
       return KeyResult(
           ok: false,
-          message: e.transient
-              ? "Couldn't reach Google. Check the connection and try again."
-              : 'Google could not check the key right now. Try again in a minute.');
+          message: e.transient ? "Couldn't reach $who. Check the connection and try again." : '$who could not check the key right now. Try again in a minute.');
     }
-    if (!accepted) return const KeyResult(ok: false, message: 'Google did not accept this key. Copy it again from AI Studio.');
+    if (!accepted) {
+      return KeyResult(
+          ok: false, message: claude ? 'Anthropic did not accept this key. Copy it again from the Claude Console.' : 'Google did not accept this key. Copy it again from AI Studio.');
+    }
     await services.keys.write(provider, key);
+    if (claude) {
+      await services.repo.setSetting('claude_model', model!);
+      await services.repo.setSetting('claude_web_search', webSearch ? '1' : '0');
+    }
     await services.repo.setSetting('provider', provider);
     await refresh();
     unawaited(fill());

@@ -35,6 +35,8 @@ class _OnboardingState extends State<Onboarding> {
     final theme = Theme.of(context);
     final state = AppScope.of(context);
     if (_step == 2 && !state.hasProvider) _keyFlow = true;
+    final claude = !state.claudeCode && state.provider == 'claude';
+    Widget radio(bool on) => Icon(on ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: on ? theme.colorScheme.primary : null);
     Widget page({required String title, String? text, required List<Widget> body, required List<Widget> actions}) => Padding(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -72,9 +74,16 @@ class _OnboardingState extends State<Onboarding> {
                 leading: Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
                 title: const Text('Gemini (free)'),
                 subtitle: const Text('Your own free Google AI Studio key. About a minute to set up.'),
-                trailing: Icon(Icons.radio_button_checked, color: theme.colorScheme.primary),
+                trailing: radio(!claude),
+                onTap: claude ? () => state.chooseProvider('gemini') : null,
               ),
-              const ListTile(enabled: false, leading: Icon(Icons.key_outlined), title: Text('Claude API key'), subtitle: Text('Coming in a later version')),
+              ListTile(
+                leading: Icon(Icons.key_outlined, color: theme.colorScheme.primary),
+                title: const Text('Claude API key'),
+                subtitle: const Text('Your own Anthropic key, paid per use. Better posts for dense books.'),
+                trailing: radio(claude),
+                onTap: claude ? null : () => state.chooseProvider('claude'),
+              ),
               claudeCodeChoice(context, onSetUp: () => setState(() => _step = 3)), // signed in: on to the first book
             ]),
           ),
@@ -83,14 +92,14 @@ class _OnboardingState extends State<Onboarding> {
       ),
       // 2. Key
       page(
-        title: 'Your free Gemini key',
+        title: claude ? 'Your Claude API key' : 'Your free Gemini key',
         body: [
           if (state.hasProvider && !_keyFlow)
             Card(
               child: ListTile(leading: Icon(Icons.check_circle, color: theme.colorScheme.primary), title: const Text('Key saved')),
             )
           else
-            KeySetup(onSaved: () {
+            KeySetup(key: ValueKey(state.provider), provider: claude ? 'claude' : 'gemini', onSaved: () {
               _keyFlow = false;
               _next();
             }),
