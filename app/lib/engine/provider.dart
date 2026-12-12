@@ -11,6 +11,7 @@ class AiRequest {
     required this.user,
     required this.schema,
     required this.tier,
+    this.webSearch = false,
   });
 
   /// Prompt name in engine/prompts, e.g. 'map_chapter'.
@@ -19,15 +20,33 @@ class AiRequest {
   final String user;
   final Map<String, Object?> schema;
   final ModelTier tier;
+
+  /// Ground the answer in a web search (history posts). The provider may fall back to an
+  /// ungrounded answer; then [AiResponse.sources] is empty.
+  final bool webSearch;
+}
+
+/// A web page a grounded answer used.
+class WebSource {
+  const WebSource({required this.title, required this.url});
+  final String title;
+  final String url;
 }
 
 class AiResponse {
-  const AiResponse({required this.json, required this.model, required this.inputTokens, required this.outputTokens});
+  const AiResponse({
+    required this.json,
+    required this.model,
+    required this.inputTokens,
+    required this.outputTokens,
+    this.sources = const [],
+  });
 
   final String json;
   final String model;
   final int inputTokens;
   final int outputTokens;
+  final List<WebSource> sources;
 }
 
 abstract class AiProvider {
