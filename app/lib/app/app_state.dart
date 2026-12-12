@@ -206,7 +206,7 @@ class AppState extends ChangeNotifier {
 
   /// "Got it": seen, and off the screen.
   Future<void> dismiss(String postId) async {
-    await services.repo.markPostSeen(postId);
+    await services.repo.markPostSeen(postId, at: services.now());
     feed = [for (final f in feed) if (f.post.id != postId) f];
     await refresh();
   }
@@ -218,7 +218,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> markSeen(String postId) async {
-    await services.repo.markPostSeen(postId);
+    await services.repo.markPostSeen(postId, at: services.now());
     await refresh();
   }
 
