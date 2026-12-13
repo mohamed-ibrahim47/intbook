@@ -40,7 +40,7 @@ service you pick, with your own key or plan.
 
 ## Choose how IntBook writes
 
-You pick one of three services on first run and can switch any time in Settings.
+You pick a service on first run and can switch any time in Settings.
 
 ### Gemini (free)
 
@@ -62,17 +62,18 @@ knowledge, because Google's Search grounding terms don't allow storing grounded 
 Optionally turn on **Web sources for history cards**; Anthropic bills web searches extra. The Library
 shows roughly what you've spent this month, and what each unfinished book will cost to read.
 
-### My Claude Code
+### My Claude Code (coming soon)
 
-Your Claude plan writes the posts through Claude Code on the web, with no API key:
+Not available in the first release: the app shows it as "Needs setup at release". When it's turned on,
+your Claude plan writes the posts through Claude Code on the web, with no API key:
 
 1. Sign in with GitHub in the app. IntBook creates a **private** repo, `intbook-library`, holding the
    extracted text of your books (never the PDF or EPUB files) and your progress.
 2. Open that repo in Claude Code and run `/intbook next`. It writes posts into the repo.
 3. The app pulls them, checks every quote against the page, and adds them to your feed.
 
-> Builds from source need their own GitHub OAuth App (device flow enabled): put its client id in
-> `app/lib/sync/github_config.dart`. Until then this option shows "Needs setup at release".
+> To try it in your own build, register a GitHub OAuth App (device flow enabled) and put its client id
+> in `app/lib/sync/github_config.dart`.
 
 ## Privacy
 

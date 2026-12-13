@@ -16,7 +16,10 @@ final Map<int, Migration> intbookMigrations = {};
 Future<Database> openIntbookDb(String path, {int version = intbookDbVersion, Map<int, Migration>? migrations}) => openDatabase(
       path,
       version: version,
-      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      // Foreign keys go on only after create/upgrade (SQLite ignores the pragma inside the open's
+      // transaction): a migration that rebuilds a table (new table, copy, DROP, rename) must not fire
+      // ON DELETE CASCADE and wipe the child rows.
+      onOpen: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onUpgrade: (db, from, to) async {
         final steps = migrations ?? intbookMigrations;
         for (var v = from + 1; v <= to; v++) {
@@ -24,6 +27,8 @@ Future<Database> openIntbookDb(String path, {int version = intbookDbVersion, Map
           if (step == null) throw StateError('No database migration to version $v.');
           await db.transaction(step);
         }
+        final broken = await db.rawQuery('PRAGMA foreign_key_check');
+        if (broken.isNotEmpty) throw StateError('Database migration to version $to left ${broken.length} broken references.');
       },
       onDowngrade: (db, from, to) => throw StateError('This library was made by a newer IntBook. Update the app.'),
       onCreate: (db, _) async {
