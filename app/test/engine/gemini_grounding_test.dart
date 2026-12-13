@@ -53,17 +53,15 @@ void main() {
   GeminiProvider provider(Future<http.Response> Function(http.Request) h) => GeminiProvider(
       apiKey: 'k', models: {ModelTier.cheap: lite, ModelTier.writer: flash}, quota: quota, client: MockClient(h), backoff: (_) => Duration.zero);
 
-  test('a web-search request sends the google_search tool and no JSON schema', () async {
+  test('a history request never uses Google Search grounding (its terms forbid storing results): plain JSON request', () async {
     late Map body;
-    await provider((r) async {
+    final res = await provider((r) async {
       body = jsonDecode(r.body) as Map;
       return answer('{}');
     }).complete(grounded());
-    expect(body['tools'], [
-      {'google_search': {}}
-    ]);
-    expect(body['generationConfig'], isNot(contains('responseJsonSchema')));
-    expect(body['generationConfig'], isNot(contains('responseMimeType')));
+    expect(body.containsKey('tools'), isFalse);
+    expect(body['generationConfig']['responseJsonSchema'], schema);
+    expect(res.sources, isEmpty);
   });
 
   test('ordinary requests are unchanged', () async {
@@ -74,43 +72,6 @@ void main() {
     }).complete(const AiRequest(task: 'write_posts', system: 'S', user: 'U', schema: schema, tier: ModelTier.writer));
     expect(body.containsKey('tools'), isFalse);
     expect(body['generationConfig']['responseJsonSchema'], schema);
-  });
-
-  test('sources come from grounding metadata, deduped, at most 5', () async {
-    final res = await provider((r) async => answer('{}', web: [
-          {'uri': 'https://a.example/1', 'title': 'A'},
-          {'uri': 'https://a.example/1', 'title': 'A again'},
-          for (var i = 0; i < 6; i++) {'uri': 'https://b.example/$i', 'title': 'B$i'},
-        ])).complete(grounded());
-    expect(res.sources.map((s) => s.url), ['https://a.example/1', 'https://b.example/0', 'https://b.example/1', 'https://b.example/2', 'https://b.example/3']);
-    expect(res.sources.first.title, 'A');
-  });
-
-  test('a refused search tool is retried once without it; no sources', () async {
-    final bodies = <Map>[];
-    final res = await provider((r) async {
-      bodies.add(jsonDecode(r.body) as Map);
-      if (bodies.length == 1) {
-        return http.Response(jsonEncode({'error': {'code': 400, 'message': 'Tool use with a response mime type: application/json is unsupported'}}), 400);
-      }
-      return answer('{"items":[]}');
-    }).complete(grounded());
-    expect(bodies, hasLength(2));
-    expect(bodies[1].containsKey('tools'), isFalse);
-    expect(bodies[1]['generationConfig']['responseJsonSchema'], schema);
-    expect(res.sources, isEmpty);
-    expect(await quota.requestsToday(flash), 1);
-  });
-
-  test('another 400 is not retried', () async {
-    var calls = 0;
-    await expectLater(
-        provider((r) async {
-          calls++;
-          return http.Response(jsonEncode({'error': {'code': 400, 'message': 'Invalid argument'}}), 400);
-        }).complete(grounded()),
-        throwsA(isA<ProviderError>()));
-    expect(calls, 1);
   });
 
   group('extractJson', () {

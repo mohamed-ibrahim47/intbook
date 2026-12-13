@@ -53,8 +53,10 @@ class GeminiProvider implements AiProvider {
       }
     }
 
-    var grounded = r.webSearch;
-    String bodyFor(bool grounded) => jsonEncode({
+    // No Google Search grounding, even for history cards (r.webSearch): its terms allow grounded results
+    // only shown with their Search Suggestions and never stored, and IntBook stores every card. History
+    // cards are written from the model's knowledge and labelled general knowledge.
+    final body = jsonEncode({
       'systemInstruction': {
         'parts': [
           {'text': r.system}
@@ -68,38 +70,22 @@ class GeminiProvider implements AiProvider {
           ]
         }
       ],
-      // Search grounding and a response schema can't be combined: grounded requests ask for JSON in
-      // the prompt and the answer is cut out with extractJson.
-      if (grounded) 'tools': [
-        {'google_search': {}}
-      ],
-      'generationConfig': grounded ? <String, Object?>{} : {'responseMimeType': 'application/json', 'responseJsonSchema': r.schema},
+      'generationConfig': {'responseMimeType': 'application/json', 'responseJsonSchema': r.schema},
     });
     final url = Uri.parse('$geminiBase/models/$model:generateContent');
 
     for (var attempt = 0;; attempt++) {
       final http.Response res;
       try {
-        res = await _client.post(url, headers: _headers, body: bodyFor(grounded)).timeout(requestTimeout);
+        res = await _client.post(url, headers: _headers, body: body).timeout(requestTimeout);
       } on TimeoutException {
         throw ProviderError('Gemini did not answer within ${requestTimeout.inSeconds}s', transient: true);
       } on Object catch (e) {
         throw ProviderError(_scrub('network error: $e'), transient: true);
       }
       if (res.statusCode == 200) return _parse(res.body, model);
-      if (res.statusCode == 400 && grounded && _refusesTool(res)) {
-        grounded = false; // once: the same request without search, tagged general knowledge
-        continue;
-      }
       if (res.statusCode == 429) {
         final info = _QuotaInfo.from(res.body);
-        if (info.perDay && grounded) {
-          // Search grounding has its own daily limit: a per-day 429 on a grounded call may be that one.
-          // Answer without search instead of marking the writer model used up (M7 review I-5); if it was
-          // the model's own limit, the ungrounded retry hits it again and marks it then.
-          grounded = false;
-          continue;
-        }
         if (info.perDay) {
           await quota.markExhausted(model);
           throw QuotaExhausted(model, quota.nextReset());
@@ -116,9 +102,6 @@ class GeminiProvider implements AiProvider {
       throw ProviderError(_scrub(_errorMessage(res)), status: res.statusCode, transient: transient);
     }
   }
-
-  bool _refusesTool(http.Response res) =>
-      RegExp('tool|search|grounding', caseSensitive: false).hasMatch(_errorMessage(res));
 
   Duration _capped(Duration d) => d > maxRetryDelay ? maxRetryDelay : d;
 
@@ -139,37 +122,11 @@ class GeminiProvider implements AiProvider {
       throw ProviderError('Gemini gave no answer${reason == null ? '' : ' ($reason)'}');
     }
     final usage = (j['usageMetadata'] as Map?) ?? const {};
-    final chunks = ((candidates?.firstOrNull as Map?)?['groundingMetadata'] as Map?)?['groundingChunks'] as List? ?? const [];
-    final byIndex = <WebSource?>[
-      for (final c in chunks)
-        switch ((c as Map?)?['web']) {
-          {'uri': final String uri} when uri.isNotEmpty => WebSource(title: ((c!['web'] as Map)['title'] as String?) ?? uri, url: uri),
-          _ => null,
-        }
-    ];
-    final sources = <String, WebSource>{};
-    for (final s in byIndex.nonNulls) {
-      if (sources.length < 5) sources.putIfAbsent(s.url, () => s);
-    }
-    final supports = ((candidates?.firstOrNull as Map?)?['groundingMetadata'] as Map?)?['groundingSupports'] as List? ?? const [];
-    final spans = <GroundedSpan>[
-      for (final s in supports)
-        if (s is Map && (s['segment'] as Map?)?['text'] is String)
-          GroundedSpan(
-            text: (s['segment'] as Map)['text'] as String,
-            sources: [
-              for (final i in (s['groundingChunkIndices'] as List? ?? const []))
-                if (i is int && i >= 0 && i < byIndex.length && byIndex[i] != null) byIndex[i]!
-            ],
-          )
-    ];
     final out = AiResponse(
       json: text,
       model: model,
       inputTokens: (usage['promptTokenCount'] as int?) ?? 0,
       outputTokens: ((usage['candidatesTokenCount'] as int?) ?? 0) + ((usage['thoughtsTokenCount'] as int?) ?? 0),
-      sources: sources.values.toList(),
-      spans: spans,
     );
     await quota.record(out);
     return out;

@@ -77,6 +77,17 @@
   with ≈ cost per 300-page book and no default, web-search switch; Settings and onboarding can pick it,
   Settings shows the model with Change model. Library shows "≈ $X spent this month" and, for books still
   being read, "≈ $X to read with <model>" (`lib/core/cost.dart`). Not yet run against the live API.
+- 2026-12-13: **M11 built** (branch `m11-release`): Gemini history cards without Search grounding (Google's
+  terms forbid storing grounded results); DB migrations (`intbookMigrations`, foreign keys switched on only
+  after the upgrade); launcher + adaptive icons rendered from the logo (`flutter test
+  tool/render_icons_test.dart`); README, Apache-2.0 LICENSE, `docs/screenshots/` (from goldens, to replace
+  with phone shots); release signing from `D:\claude-apps\intbook-keys\keystore.properties` (bare
+  `storeFile` name), debug key when absent. Every ruling and deferred minor M3–M11: `docs/decisions.md`.
+  **Waiting on the user:** keystore + first signed APK + phone test; Gemini live checks; GitHub OAuth App
+  client id (My Claude Code is "coming soon" until then); "push" to create the public repo.
+- M11 review deferred minors: a refused downgrade/failed migration freezes on the launch screen; the
+  history prompt still says "Use web search" to Gemini; stale grounding mentions in design/PLAN/a comment/a
+  test file name; a keystore.properties missing a key fails late; the Android 7 icon looks slightly large.
 - M10 review deferred minors: `pause_turn` with web search isn't continued; usage after a server-side
   fallback or for web-search requests isn't in the spent line; a long `retry-after` is capped at 60 s; the
   per-book estimate runs high; the error line names the current provider after a switch; long error lines
@@ -96,8 +107,9 @@
   `replacePost` doesn't copy `saved_at`; Saved reloads on every notify; the whole MaterialApp rebuilds
   on every notify; key Remove has no confirm; a secure-storage write error leaves "Checking…"; archive
   schemaVersion isn't tied to the DB version; the export-during-fill test uses one connection.
-- **Before the first install (M11):** the DB has no `onUpgrade` yet (schema changed freely because nothing is
-  installed). Add a version bump + migrations before any APK reaches a phone.
+- **DB upgrades (M11):** `intbookDbVersion` is 1 at release. To change the schema: bump it, add the step
+  to `intbookMigrations` in `app/lib/data/database.dart` under the new number, and update `onCreate`.
+  A library from a newer app is refused, never wiped.
 
 ## Decisions made while building
 
