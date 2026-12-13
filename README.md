@@ -24,6 +24,18 @@ service you pick, with your own key or plan.
 <img src="docs/screenshots/onboarding_1.png" width="200" alt="Choosing the AI service">
 </p>
 
+## Download
+
+**[Download IntBook 1.0.0 for Android](https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk)**
+(74 MB, Android 7.0 or newer) · [Release notes](https://github.com/mohamed-ibrahim47/intbook/releases/tag/v1.0.0)
+
+1. Open the link on your phone and download the APK.
+2. Open it, and allow installing from your browser or file manager when Android asks.
+3. Pick an AI service, paste your key, and add a book.
+
+The APK is signed with this certificate (SHA-256):
+`bf3680defc00ff4519a2953b12b098c6a1eadc983ac1b6ccfc188e656a0cbe4a`
+
 ## What it does
 
 - **Posts that cite the book.** Every book post quotes the page it comes from, and the app checks that
