@@ -4,6 +4,8 @@
 
 Learn the technical books you own, one short post at a time.
 
+**Website:** https://mohamed-ibrahim47.github.io/intbook/ · [Privacy policy](https://mohamed-ibrahim47.github.io/intbook/privacy.html)
+
 IntBook turns your PDF and EPUB books into a feed of short posts, carousels, reels and quick checks.
 A concept map puts them in learning order, so each idea comes after the ideas it builds on. It
 remembers what you've seen, asks you again about what didn't stick, and shows your progress per book.
