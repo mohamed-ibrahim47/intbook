@@ -83,7 +83,11 @@
   tool/render_icons_test.dart`); README, Apache-2.0 LICENSE, `docs/screenshots/` (from goldens, to replace
   with phone shots); release signing from `D:\claude-apps\intbook-keys\keystore.properties` (bare
   `storeFile` name), debug key when absent. Every ruling and deferred minor M3–M11: `docs/decisions.md`.
-  **Waiting on the user:** keystore + first signed APK + phone test; Gemini live checks; GitHub OAuth App
+  **Waiting on the user:** see the next entry.
+- 2026-12-13: **Release keystore created** (`D:\claude-apps\intbook-keys\intbook.jks`, PKCS12, alias
+  `intbook`, RSA 4096; cert SHA-256 `bf3680de…0cbe4a`) and the first signed APK built: 1.0.0 (code 1),
+  74.2 MB, arm64/armv7/x86_64, minSdk 24, at `app/build/app/outputs/flutter-apk/app-release.apk`.
+  **Waiting on the user:** phone test; Gemini live checks; GitHub OAuth App
   client id (My Claude Code is "coming soon" until then); "push" to create the public repo.
 - M11 review deferred minors: a refused downgrade/failed migration freezes on the launch screen; the
   history prompt still says "Use web search" to Gemini; stale grounding mentions in design/PLAN/a comment/a
