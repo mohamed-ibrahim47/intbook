@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IntBook</title>
+<meta name="description" content="Learn the technical books you own, one short post at a time. IntBook turns your PDF and EPUB books into a feed of posts, carousels, reels and quick checks, in the order the ideas build on each other. Open source, no account, your own Gemini or Claude key.">
+<meta property="og:title" content="IntBook">
+<meta property="og:description" content="Learn the technical books you own, one short post at a time.">
+<meta property="og:image" content="images/feed_text.png">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="images/icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root {
+  --bg: #050507; --s1: #111114; --s2: #18181D; --line: #26262B;
+  --tx: #F2F2F5; --mu: #9A9AA2; --dim: #66666E;
+  --vi: #A28BFF; --gr: #3DD68C; --sky: #5BB4FF; --am: #FFB547; --co: #FF6F7D;
+  --grad: linear-gradient(135deg, #8B6CFF, #D2C4FF);
+  --hero: linear-gradient(135deg, #5B3DF5, #24194F);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--tx); font: 16px/1.6 Onest, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: hidden; }
+a { color: var(--vi); text-decoration: none; }
+img { display: block; max-width: 100%; }
+code { font-family: "JetBrains Mono", monospace; font-size: .9em; background: var(--s2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+h1, h2, .logo, .stat b { font-family: "Bricolage Grotesque", Onest, sans-serif; }
+
+.sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.sky::before { content: ""; position: absolute; width: 900px; height: 900px; left: -220px; top: -520px; background: radial-gradient(circle, rgba(139,108,255,.40), transparent 62%); }
+.sky::after { content: ""; position: absolute; width: 760px; height: 760px; right: -280px; top: 38%; background: radial-gradient(circle, rgba(139,108,255,.14), transparent 65%); }
+
+nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: rgba(5,5,7,.72); border-bottom: 1px solid rgba(255,255,255,.06); }
+nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; color: var(--tx); }
+.logo img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 18px rgba(91,61,245,.45); }
+nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; font-weight: 600; }
+nav .links a { color: var(--mu); }
+nav .links a:hover { color: var(--tx); }
+@media (max-width: 760px) { nav .links a:not(.keep) { display: none; } }
+
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; padding: 72px 0 40px; }
+.badge { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: rgba(162,139,255,.12); border: 1px solid rgba(162,139,255,.3); color: #E0D8FF; }
+.badge b { width: 7px; height: 7px; border-radius: 50%; background: var(--gr); box-shadow: 0 0 10px var(--gr); }
+h1 { font-size: clamp(38px, 5.4vw, 64px); line-height: 1.04; letter-spacing: -0.035em; margin: 18px 0 18px; font-weight: 800; }
+h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: 18px; color: var(--mu); max-width: 540px; margin: 0 0 28px; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 22px; border-radius: 14px; font-weight: 700; font-size: 15px; transition: transform .2s, box-shadow .2s; }
+.btn.main { background: var(--grad); color: #0B0820; box-shadow: 0 10px 30px -8px rgba(139,108,255,.6); }
+.btn.ghost { border: 1px solid var(--line); color: var(--tx); background: rgba(255,255,255,.03); }
+.btn:hover { transform: translateY(-2px); }
+
+.phones { position: relative; height: 600px; perspective: 1400px; }
+.phone { position: absolute; width: 270px; border-radius: 34px; padding: 8px; background: #000; border: 1px solid #2A2A32; box-shadow: 0 40px 80px -20px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.04) inset; overflow: hidden; }
+.phone img { border-radius: 27px; }
+.phones .p1 { left: 50%; top: 10px; z-index: 3; --base: translateX(-50%); transform: var(--base); animation: float 7s ease-in-out infinite; }
+.phones .p2 { left: 0; top: 70px; z-index: 2; opacity: .9; --base: rotateY(18deg) rotateZ(-6deg) scale(.86); transform: var(--base); animation: float 8s ease-in-out -2s infinite; }
+.phones .p3 { right: 0; top: 70px; z-index: 1; opacity: .9; --base: rotateY(-18deg) rotateZ(6deg) scale(.86); transform: var(--base); animation: float 9s ease-in-out -4s infinite; }
+@keyframes float { 50% { transform: var(--base) translateY(-14px); } }
+.glow { position: absolute; left: 50%; top: 45%; width: 420px; height: 420px; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(139,108,255,.5), transparent 65%); filter: blur(10px); }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; padding-top: 48px; }
+  .phones { height: 520px; }
+  .phone { width: 230px; }
+}
+@media (max-width: 520px) { .phones .p2, .phones .p3 { display: none; } }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 30px 0 10px; }
+.stat { padding: 20px; border-radius: 20px; background: linear-gradient(180deg, #18181D, #111114); border: 1px solid var(--line); }
+.stat b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
+.stat span { color: var(--mu); font-size: 14px; }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+section { padding: 90px 0 20px; }
+.kicker { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--vi); }
+h2 { font-size: clamp(28px, 3.6vw, 44px); letter-spacing: -0.025em; line-height: 1.1; margin: 10px 0 14px; font-weight: 800; }
+.sub { color: var(--mu); font-size: 17px; max-width: 640px; }
+.feature { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; margin-top: 40px; }
+.feature.flip .shots { order: -1; }
+.shots { display: flex; gap: 18px; justify-content: center; position: relative; }
+.shots .phone { position: relative; width: 250px; }
+.shots .phone + .phone { margin-top: 60px; }
+.shots .card-shot { position: relative; width: 340px; border-radius: 22px; overflow: hidden; border: 1px solid #2A2A32; box-shadow: 0 40px 80px -20px rgba(0,0,0,.9); cursor: zoom-in; }
+.shots::before { content: ""; position: absolute; inset: 10% 15%; background: radial-gradient(circle, var(--c, rgba(139,108,255,.35)), transparent 65%); filter: blur(20px); z-index: -1; }
+ul.ticks { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; }
+ul.ticks li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; color: #D8D8E0; }
+ul.ticks li::before { content: "✓"; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(139,108,255,.16); color: var(--vi); margin-top: 1px; }
+ul.ticks b { color: #fff; }
+@media (max-width: 900px) {
+  .feature { grid-template-columns: 1fr; gap: 30px; }
+  .feature.flip .shots { order: 0; }
+  .shots .phone { width: 200px; }
+  .shots .card-shot { width: 300px; }
+}
+@media (max-width: 480px) { .shots .phone + .phone { display: none; } .shots .phone { width: 240px; } }
+
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 34px; counter-reset: step; }
+.flow .card { position: relative; }
+.flow .card::before { counter-increment: step; content: counter(step); position: absolute; top: 18px; right: 18px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(162,139,255,.14); color: var(--vi); }
+.note { color: var(--dim); font-size: 13.5px; margin-top: 14px; max-width: 760px; }
+@media (max-width: 900px) { .flow { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .flow { grid-template-columns: 1fr; } }
+
+.gallery { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 30px 4px 26px; margin-top: 10px; scrollbar-width: thin; scrollbar-color: #3A3A44 transparent; }
+.gallery figure { margin: 0; flex: 0 0 220px; scroll-snap-align: start; }
+.gallery .phone { position: relative; width: 220px; cursor: zoom-in; transition: transform .25s; }
+.gallery .phone:hover { transform: translateY(-6px); }
+.gallery figcaption { text-align: center; color: var(--mu); font-size: 14px; margin-top: 12px; font-weight: 600; }
+
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 34px; }
+.cards.three { grid-template-columns: repeat(3, 1fr); }
+.card { padding: 22px; border-radius: 20px; background: linear-gradient(180deg, #18181D, #111114); border: 1px solid var(--line); }
+.card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 21px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; color: var(--mu); font-size: 14.5px; }
+.card ol { margin: 10px 0 0; padding-left: 20px; color: var(--mu); font-size: 14.5px; }
+.card.soon { position: relative; }
+.card.soon h3 { padding-right: 64px; }
+.card.soon::after { content: "Soon"; position: absolute; top: 20px; right: 20px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(255,181,71,.15); color: var(--am); }
+@media (max-width: 900px) { .cards, .cards.three { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .cards, .cards.three { grid-template-columns: 1fr; } }
+
+.band { display: grid; grid-template-columns: auto 1fr; gap: 40px; align-items: center; margin-top: 40px; padding: 34px; border-radius: 28px; background: var(--hero); position: relative; overflow: hidden; }
+.band::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 85% 0%, rgba(255,255,255,.2), transparent 45%); }
+.band .phone { position: relative; width: 230px; }
+.band h2 { color: #fff; position: relative; }
+.band p { position: relative; color: rgba(255,255,255,.9); max-width: 560px; }
+@media (max-width: 760px) { .band { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+
+footer { margin-top: 100px; padding: 40px 0 60px; border-top: 1px solid rgba(255,255,255,.06); color: var(--mu); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+
+.reveal { opacity: 0; transform: translateY(26px); transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+
+.lb { position: fixed; inset: 0; z-index: 50; background: rgba(3,3,6,.88); display: none; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(6px); }
+.lb.on { display: flex; }
+.lb img { max-height: 92vh; width: auto; border-radius: 28px; box-shadow: 0 30px 80px rgba(0,0,0,.7); }
+.lb button { position: absolute; top: 18px; right: 18px; width: 48px; height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--s2); color: #fff; font-size: 22px; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+}
+</style>
+</head>
+<body>
+<div class="sky"></div>
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="images/icon.png" alt="">IntBook</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#ai">Your AI</a>
+      <a href="#screens">Screens</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/mohamed-ibrahim47/intbook">GitHub</a>
+      <a class="keep" href="privacy.html">Privacy</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap" id="top">
+  <div class="hero">
+    <div class="reveal">
+      <span class="badge"><b></b>Android · Open source · Version 1.0.0</span>
+      <h1>Learn the books you own, <em>one short post at a time</em>.</h1>
+      <p class="lead">That Kafka book on your shelf, the database internals PDF you never finished: IntBook turns them into a feed of short posts, carousels, reels and quick checks, in the order the ideas build on each other. No account, no IntBook server, your own AI key.</p>
+      <div class="cta">
+        <a class="btn main" href="https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk">Download for Android</a>
+        <a class="btn ghost" href="#screens">See it in action →</a>
+      </div>
+    </div>
+    <div class="phones" aria-hidden="true">
+      <div class="glow"></div>
+      <div class="phone p2"><img src="images/quiz.png" alt=""></div>
+      <div class="phone p3"><img src="images/map_path.png" alt=""></div>
+      <div class="phone p1"><img src="images/feed_text.png" alt="A post in the feed"></div>
+    </div>
+  </div>
+
+  <div class="stats reveal">
+    <div class="stat"><b>0</b><span>accounts, servers or analytics</span></div>
+    <div class="stat"><b>2</b><span>book formats, PDF and EPUB</span></div>
+    <div class="stat"><b>483</b><span>automated tests, from page parsing to every screen</span></div>
+    <div class="stat"><b>100%</b><span>open source, Apache 2.0</span></div>
+  </div>
+
+  <section id="features">
+    <div class="feature reveal">
+      <div>
+        <div class="kicker">Feed</div>
+        <h2>Posts that cite the page</h2>
+        <p class="sub">Each post teaches one idea from your book in a few lines, with the code and terms kept exact.</p>
+        <ul class="ticks">
+          <li><span><b>Every post quotes its page,</b> and the app checks the quote really appears there before showing it. A post that can't prove itself never reaches your feed.</span></li>
+          <li><span><b>Carousels</b> walk through a process step by step, with small diagrams.</span></li>
+          <li><span><b>Got it, Save, or This is wrong.</b> A post you flag is rewritten from its pages with a stricter prompt.</span></li>
+          <li><span><b>Arabic or English posts.</b> Code and technical terms stay in English.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/feed_text.png" alt="A text post citing its page" loading="lazy"></div><div class="phone"><img src="images/feed_carousel.png" alt="A carousel post" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature flip reveal" style="--c: rgba(91,180,255,.22)">
+      <div>
+        <div class="kicker">Concept map</div>
+        <h2>Ideas in learning order</h2>
+        <p class="sub">IntBook maps each book's concepts and what each one depends on, then writes posts for what you're ready for next.</p>
+        <ul class="ticks">
+          <li><span><b>Path view</b> shows each chapter's concepts as not seen, seen or passed, and marks what's next.</span></li>
+          <li><span><b>Graph view</b> shows how the ideas connect.</span></li>
+          <li><span><b>Across books:</b> the same idea in two books is one concept, so you don't learn it twice.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/map_path.png" alt="The concept map, path view" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature reveal" style="--c: rgba(61,214,140,.2)">
+      <div>
+        <div class="kicker">Quick checks</div>
+        <h2>It asks again about what didn't stick</h2>
+        <p class="sub">Short questions on what you've seen, spaced out over days.</p>
+        <ul class="ticks">
+          <li><span><b>Spaced repetition:</b> checks come back after 1, 3, 7 and 14 days, and a wrong answer starts the idea over.</span></li>
+          <li><span><b>Every answer explains itself</b> and points to the page.</span></li>
+          <li><span><b>Progress per book</b> in the Library: concepts seen, chapters mapped.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature flip reveal" style="--c: rgba(255,111,125,.2)">
+      <div>
+        <div class="kicker">Reels</div>
+        <h2>Short slides, read aloud</h2>
+        <p class="sub">A swipeable reel for each idea: a few slides with diagrams, read by your phone's own voice.</p>
+        <ul class="ticks">
+          <li><span><b>Nothing is generated as video.</b> Slides are drawn on the phone, so reels cost no more than a post.</span></li>
+          <li><span><b>Captions</b> follow the voice, and the source page is always shown.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature reveal" style="--c: rgba(255,181,71,.2)">
+      <div>
+        <div class="kicker">History mode</div>
+        <h2>Where an idea came from, and why</h2>
+        <p class="sub">Optional. Turn it on and some posts tell the story behind a design: the problem it solved and what changed since.</p>
+        <ul class="ticks">
+          <li><span><b>Web sources</b> when your AI service provides them, so you can read further.</span></li>
+          <li><span><b>"Newer sources say"</b> notes when the book is out of date.</span></li>
+          <li><span><b>Clearly labelled</b> so you always know what came from the book and what didn't.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><img class="card-shot" src="images/history.png" alt="A history card" loading="lazy"></div>
+    </div>
+  </section>
+
+  <section id="how" class="reveal">
+    <div class="kicker">How it works</div>
+    <h2>From a PDF to a feed</h2>
+    <p class="sub">Everything except the writing happens on your phone.</p>
+    <div class="flow">
+      <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">📄</div><h3>Read the book</h3><p>The text of each page is extracted on the phone, from PDF or EPUB. The file itself never leaves.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(162,139,255,.14)">🗺️</div><h3>Map the ideas</h3><p>Chapter by chapter, the AI lists the concepts and what each one needs first.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(61,214,140,.14)">✍️</div><h3>Write the posts</h3><p>Only the pages for the next ideas are sent to the AI you chose, which writes posts, carousels, reels and checks.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(255,111,125,.14)">✓</div><h3>Check every quote</h3><p>Each post's quote is matched against its page on the phone. If it isn't there, the post is dropped.</p></div>
+    </div>
+  </section>
+
+  <section id="ai" class="reveal">
+    <div class="kicker">Your AI</div>
+    <h2>Bring your own key</h2>
+    <p class="sub">Pick a service on first run and switch any time in Settings. Keys are kept in Android secure storage and sent only to that service.</p>
+    <div class="cards three">
+      <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">✦</div><h3>Gemini (free)</h3><p>Your own free key from Google AI Studio, about a minute to set up. IntBook spreads the work over days to stay in the free daily limit and shows how much is left.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(162,139,255,.14)">🔑</div><h3>Claude API key</h3><p>Your own Anthropic key, paid per use, with better posts for dense books. Each model shows a rough price per book, and the Library shows what you've spent this month.</p></div>
+      <div class="card soon"><div class="ic" style="background: rgba(255,181,71,.14)">⌘</div><h3>My Claude Code</h3><p>Your Claude plan writes the posts through Claude Code, using a private GitHub repo of your own. No API key.</p></div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <div class="band">
+      <div class="phone"><img src="images/library.png" alt="The Library" loading="lazy"></div>
+      <div>
+        <h2>Your whole shelf, at your pace</h2>
+        <p>Add as many books as you like, pause the ones you're not reading, and see how far you are in each. Export your library and progress to one file to move to a new phone. Keys are never included.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens" class="reveal">
+    <div class="kicker">Screens</div>
+    <h2>Take a look around</h2>
+    <p class="sub">Screens from the app, with a sample library. Tap one to see it bigger.</p>
+    <div class="gallery">
+      <figure><div class="phone"><img src="images/onboarding_0.png" alt="Welcome" loading="lazy"></div><figcaption>Welcome</figcaption></figure>
+      <figure><div class="phone"><img src="images/onboarding_1.png" alt="Choosing the AI service" loading="lazy"></div><figcaption>Choose your AI</figcaption></figure>
+      <figure><div class="phone"><img src="images/claude_key_setup.png" alt="Claude key setup" loading="lazy"></div><figcaption>Claude key</figcaption></figure>
+      <figure><div class="phone"><img src="images/library.png" alt="Library" loading="lazy"></div><figcaption>Library</figcaption></figure>
+      <figure><div class="phone"><img src="images/feed_text.png" alt="A post" loading="lazy"></div><figcaption>A post</figcaption></figure>
+      <figure><div class="phone"><img src="images/feed_carousel.png" alt="A carousel" loading="lazy"></div><figcaption>A carousel</figcaption></figure>
+      <figure><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div><figcaption>Quick check</figcaption></figure>
+      <figure><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div><figcaption>A reel</figcaption></figure>
+      <figure><div class="phone"><img src="images/map_path.png" alt="Concept map" loading="lazy"></div><figcaption>Concept map</figcaption></figure>
+      <figure><div class="phone"><img src="images/settings.png" alt="Settings" loading="lazy"></div><figcaption>Settings</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="privacy" class="reveal">
+    <div class="kicker">Privacy</div>
+    <h2>Your books stay on your phone</h2>
+    <p class="sub">There is no IntBook server. Read the <a href="privacy.html">privacy policy</a>.</p>
+    <div class="cards">
+      <div class="card"><div class="ic" style="background: rgba(162,139,255,.14)">🔒</div><h3>No account</h3><p>No sign-up and no login. Nothing to create except your own AI key.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(61,214,140,.14)">📱</div><h3>On the phone</h3><p>Books, posts and progress live in the app's private storage. The PDF or EPUB is never uploaded.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">🌐</div><h3>Only the pages needed</h3><p>Just the text of the pages for the next posts goes to the AI service you chose. That service's terms apply.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(255,181,71,.14)">🚫</div><h3>No tracking</h3><p>No analytics, no telemetry, no ads. Keys are never logged and never exported.</p></div>
+    </div>
+  </section>
+
+  <section id="tech" class="reveal">
+    <div class="kicker">How it's built</div>
+    <h2>Open source, local-first</h2>
+    <p class="sub">The whole app is on <a href="https://github.com/mohamed-ibrahim47/intbook">GitHub</a> under the Apache 2.0 license.</p>
+    <div class="cards">
+      <div class="card"><h3>Flutter</h3><p>One custom dark design, built for Android.</p></div>
+      <div class="card"><h3>SQLite</h3><p>A local database for books, concepts, posts and progress, with safe upgrades between versions.</p></div>
+      <div class="card"><h3>Prompts as files</h3><p>The prompts and JSON schemas live in one <code>engine/</code> folder, so anyone can read exactly what is sent.</p></div>
+      <div class="card"><h3>Pure-Dart core</h3><p>Quote checking, scheduling and the concept map in plain Dart, unit-tested without a phone.</p></div>
+    </div>
+  </section>
+
+  <section id="download" class="reveal">
+    <div class="kicker">Download</div>
+    <h2>Get it on your Android phone</h2>
+    <p class="sub">Free, no ads, no account. Android 7 or newer, 74 MB. The file comes straight from the project's GitHub releases, signed by me.</p>
+    <div class="cta" style="margin-top: 22px">
+      <a class="btn main" href="https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk">Download intbook-1.0.0.apk</a>
+      <a class="btn ghost" href="https://github.com/mohamed-ibrahim47/intbook/releases">All versions and what's new</a>
+    </div>
+    <ul class="ticks">
+      <li><span><b>Open the downloaded file.</b> Android asks once to allow installs from your browser or Files app: tap Settings, turn on <b>Allow from this source</b>, and go back.</span></li>
+      <li><span><b>Tap Install.</b> If Play Protect says it doesn't know the app, tap <b>More details → Install anyway</b>. It's new and not on the Play Store, that's all.</span></li>
+      <li><span><b>Pick your AI, paste your key, add a book.</b> IntBook maps it and starts filling your feed.</span></li>
+    </ul>
+    <p class="note">Signing certificate SHA-256: <code>bf3680defc00ff4519a2953b12b098c6a1eadc983ac1b6ccfc188e656a0cbe4a</code></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Made by <a href="https://github.com/mohamed-ibrahim47">Mohamed Ibrahim</a>. Open source on <a href="https://github.com/mohamed-ibrahim47/intbook">GitHub</a>.</span>
+    <span><a href="privacy.html">Privacy policy</a> · <a href="https://github.com/mohamed-ibrahim47/intbook/issues">Report a problem</a></span>
+  </div>
+</footer>
+
+<div class="lb" id="lb" role="dialog" aria-label="Screenshot"><button id="lbClose" aria-label="Close">×</button><img alt=""></div>
+
+<script>
+(function () {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  const lb = document.getElementById('lb'), big = lb.querySelector('img');
+  document.querySelectorAll('.gallery .phone img, .shots .phone img, .shots .card-shot, .band .phone img').forEach(img => img.addEventListener('click', () => {
+    big.src = img.src; big.alt = img.alt; lb.classList.add('on');
+  }));
+  const close = () => lb.classList.remove('on');
+  lb.addEventListener('click', e => { if (e.target === lb) close(); });
+  document.getElementById('lbClose').addEventListener('click', close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
+</script>
+</body>
+</html>

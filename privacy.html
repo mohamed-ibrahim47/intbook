@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IntBook · Privacy policy</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="images/icon.png" type="image/png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Onest:wght@400;600;700&display=swap">
+<style>
+body { margin: 0; background: #050507; color: #F2F2F5; font: 16px/1.7 Onest, system-ui, sans-serif; }
+a { color: #A28BFF; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+.top { display: flex; align-items: center; gap: 10px; font-weight: 800; font-family: "Bricolage Grotesque", sans-serif; font-size: 19px; color: #F2F2F5; text-decoration: none; }
+.top img { width: 34px; height: 34px; border-radius: 10px; }
+h1 { font-family: "Bricolage Grotesque", sans-serif; font-size: clamp(32px, 5vw, 46px); letter-spacing: -0.03em; margin: 40px 0 6px; }
+h2 { font-size: 20px; margin: 36px 0 8px; }
+.date { color: #9A9AA2; margin: 0 0 24px; }
+p, li { color: #D8D8E0; }
+li { margin: 6px 0; }
+.box { padding: 18px 22px; border-radius: 18px; background: #111114; border: 1px solid #26262B; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="top" href="index.html"><img src="images/icon.png" alt="">IntBook</a>
+  <h1>Privacy policy</h1>
+  <p class="date">Last updated 14 December 2026 · applies to IntBook 1.0.0 for Android</p>
+
+  <div class="box">
+    <p><b>In short:</b> there is no IntBook server and no account. Your books, posts and progress stay on your phone. The only data that leaves it is the text of the pages needed for the next posts, sent to the AI service you chose, with your own key.</p>
+  </div>
+
+  <h2>What stays on your phone</h2>
+  <ul>
+    <li>The PDF and EPUB files you add, and the text extracted from them.</li>
+    <li>The concept maps, posts, reels, quick checks, saved posts and your progress.</li>
+    <li>Your settings, and your AI key, which is kept in Android secure storage.</li>
+  </ul>
+  <p>All of this is in the app's private storage. Uninstalling the app deletes it.</p>
+
+  <h2>What is sent, and to whom</h2>
+  <ul>
+    <li><b>To the AI service you chose</b> (Google Gemini or Anthropic Claude): the text of the pages needed to map a chapter or write the next posts, the instructions IntBook uses, and your key to identify you to that service. The book file itself is never uploaded.</li>
+    <li><b>Google Gemini:</b> Google's terms apply. On Google's free tier, text you send may be used by Google to improve its products.</li>
+    <li><b>Anthropic Claude:</b> Anthropic's API terms apply. If you turn on web sources for history cards, Anthropic runs the web searches.</li>
+    <li><b>GitHub</b> (only in My Claude Code mode, which is not available in 1.0.0): a private repo of your own that holds the extracted text of your books and your progress.</li>
+  </ul>
+  <p>IntBook sends nothing to me or to anyone else. Your key is sent only to its own service's API, is never logged, and is never included in an export.</p>
+
+  <h2>What IntBook doesn't do</h2>
+  <ul>
+    <li>No account, sign-up or login.</li>
+    <li>No analytics, crash reporting, telemetry or ads.</li>
+    <li>No tracking across apps or websites, and no selling or sharing of data.</li>
+  </ul>
+
+  <h2>Permissions</h2>
+  <ul>
+    <li><b>Internet and network state:</b> to reach the AI service you chose, and to wait for Wi-Fi before background work.</li>
+    <li><b>Notifications, foreground service, wake lock and start at boot:</b> so posts can be prepared in the background while your phone charges, and so that work survives a restart.</li>
+  </ul>
+  <p>IntBook doesn't ask for your contacts, location, camera, microphone or files. You pick each book yourself with Android's file picker.</p>
+
+  <h2>Export and deleting your data</h2>
+  <p>You can export your library and progress to a single file and import it on another phone. Keys are never included. To delete everything, clear the app's storage or uninstall it. To stop sending data to an AI service, remove your key in Settings or revoke it on that service's website.</p>
+
+  <h2>Children</h2>
+  <p>IntBook is a study tool for adults and isn't directed at children.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If this policy changes, the new version will be posted on this page with a new date. IntBook is open source, so you can check what it does in the <a href="https://github.com/mohamed-ibrahim47/intbook">source code</a>. Questions or problems: open an issue on <a href="https://github.com/mohamed-ibrahim47/intbook/issues">GitHub</a>.</p>
+</div>
+</body>
+</html>
