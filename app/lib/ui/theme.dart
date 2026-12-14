@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// The one accent colour (design §5.8): crimson, lighter on black so it stays readable.
-const accentDark = Color(0xFFF0435E);
-const accentLight = Color(0xFFC8243C);
+/// The one accent colour (design §5.8): teal, brighter on black so it stays readable.
+const accentDark = Color(0xFF2DD4BF);
+const accentLight = Color(0xFF0E9384);
 
 /// Black and white like the E3 icon; the accent only marks progress, "next" and primary actions.
 ThemeData intbookTheme(Brightness brightness) {
@@ -16,12 +16,12 @@ ThemeData intbookTheme(Brightness brightness) {
   final scheme = ColorScheme(
     brightness: brightness,
     primary: accent,
-    onPrimary: const Color(0xFFFFFFFF),
+    // Bright teal needs dark text; the deeper light-theme teal takes white.
+    onPrimary: dark ? const Color(0xFF04201C) : const Color(0xFFFFFFFF),
     secondary: fg,
     onSecondary: bg,
-    // Amber, not red: a red error would look like the crimson accent.
-    error: dark ? const Color(0xFFFFB547) : const Color(0xFFB45309),
-    onError: dark ? const Color(0xFF1A1206) : const Color(0xFFFFFFFF),
+    error: const Color(0xFFE5484D),
+    onError: const Color(0xFFFFFFFF),
     surface: bg,
     onSurface: fg,
     onSurfaceVariant: muted,

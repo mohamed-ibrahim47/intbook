@@ -24,9 +24,9 @@ void main() {
     expect(stack.index, 3);
   });
 
-  test('dark theme is pure black with white text and the crimson accent', () {
-    expect(accentDark, const Color(0xFFF0435E));
-    expect(accentLight, const Color(0xFFC8243C));
+  test('dark theme is pure black with white text and the teal accent', () {
+    expect(accentDark, const Color(0xFF2DD4BF));
+    expect(accentLight, const Color(0xFF0E9384));
     final d = intbookTheme(Brightness.dark);
     expect(d.scaffoldBackgroundColor, const Color(0xFF000000));
     expect(d.colorScheme.onSurface, const Color(0xFFFFFFFF));
@@ -36,13 +36,17 @@ void main() {
     expect(l.colorScheme.primary, accentLight);
   });
 
-  test('errors are amber so they never look like the crimson accent', () {
-    final d = intbookTheme(Brightness.dark).colorScheme;
-    expect(d.error, const Color(0xFFFFB547));
-    expect(d.onError, const Color(0xFF1A1206));
-    final l = intbookTheme(Brightness.light).colorScheme;
-    expect(l.error, const Color(0xFFB45309));
-    expect(l.onError, const Color(0xFFFFFFFF));
+  test('text on the accent is dark on bright teal and white on deep teal', () {
+    expect(intbookTheme(Brightness.dark).colorScheme.onPrimary, const Color(0xFF04201C));
+    expect(intbookTheme(Brightness.light).colorScheme.onPrimary, const Color(0xFFFFFFFF));
+  });
+
+  test('errors are red again, far from the teal accent', () {
+    for (final b in Brightness.values) {
+      final c = intbookTheme(b).colorScheme;
+      expect(c.error, const Color(0xFFE5484D));
+      expect(c.onError, const Color(0xFFFFFFFF));
+    }
   });
 
   testWidgets('logo golden', (t) async {

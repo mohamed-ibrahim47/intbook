@@ -248,9 +248,9 @@ Public repo `intbook`:
   (`icon-v4.html`, symbol `E3`). Final vector redrawn cleanly at build time.
 - **Theme matches the icon:** dark by default (pure black, white text), light theme swaps them.
   One accent colour only, for progress states and the "next" bookmark; everything else monochrome.
-  Exact shades tuned in a mockup during the build. **Accent: crimson** (`#F0435E` on black,
-  `#C8243C` on white; user's pick, 2026-12-14, replacing violet so the app looks unlike Buddy).
-  Errors and wrong quiz answers are amber (`#FFB547` dark / `#B45309` light) so they never read as the accent.
+  Exact shades tuned in a mockup during the build. **Accent: teal** (`#2DD4BF` on black with dark text
+  `#04201C`, `#0E9384` on white with white text; user's pick, 2026-12-14, replacing violet so the app
+  looks unlike Buddy; crimson was tried and dropped as too alarm-like for long reading). Errors stay red `#E5484D`.
 
 ### 5.9 Data and privacy
 
