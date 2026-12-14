@@ -88,7 +88,13 @@
   `intbook`, RSA 4096; cert SHA-256 `bf3680de…0cbe4a`) and the first signed APK built: 1.0.0 (code 1),
   74.2 MB, arm64/armv7/x86_64, minSdk 24, at `app/build/app/outputs/flutter-apk/app-release.apk`.
   **Waiting on the user:** phone test; Gemini live checks; GitHub OAuth App
-  client id (My Claude Code is "coming soon" until then); "push" to create the public repo.
+  client id (My Claude Code is "coming soon" until then).
+- 2026-12-14: **Public on GitHub** (`main`, v1.0.0 kept a pre-release with the APK; showcase + privacy
+  page on `gh-pages`, https://mohamed-ibrahim47.github.io/intbook/). **Accent switched to teal**
+  (`#2DD4BF` dark with dark button text, `#0E9384` light; crimson tried and dropped); errors stay red.
+  Goldens, README shots and the site re-rendered; the site is now light with a dark-and-light section.
+  The release APK was rebuilt with teal and replaced on v1.0.0. **Waiting on the user:** phone test,
+  Gemini live checks, OAuth client id, real phone screenshots.
 - M11 review deferred minors: a refused downgrade/failed migration freezes on the launch screen; the
   history prompt still says "Use web search" to Gemini; stale grounding mentions in design/PLAN/a comment/a
   test file name; a keystore.properties missing a key fails late; the Android 7 icon looks slightly large.
