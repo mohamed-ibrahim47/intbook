@@ -75,6 +75,13 @@ void main() {
     expect(find.byIcon(Icons.cancel), findsOneWidget); // on the chosen one
   });
 
+  testWidgets('a wrong answer uses the theme error colour, not the crimson accent', (t) async {
+    await t.pumpWidget(app(FakeAppState(services, checks: [check(answered: 0)])));
+    final error = intbookTheme(Brightness.dark).colorScheme.error;
+    expect(t.widget<Icon>(find.byIcon(Icons.cancel)).color, error);
+    expect(t.widget<Text>(find.text('Not quite')).style!.color, error);
+  });
+
   testWidgets('quiz golden', (t) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3;

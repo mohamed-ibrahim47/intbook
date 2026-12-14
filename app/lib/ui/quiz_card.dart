@@ -18,7 +18,8 @@ class QuizCard extends StatelessWidget {
     final quiz = item.post.quiz!;
     final picked = item.answered;
     final correct = picked == quiz.answer;
-    const good = Color(0xFF2EB67D), bad = Color(0xFFE5484D);
+    const good = Color(0xFF2EB67D);
+    final bad = scheme.error;
     final card = Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.primary.withValues(alpha: 0.6))),
       child: Padding(
@@ -50,7 +51,7 @@ class QuizCard extends StatelessWidget {
                 child: Row(children: [
                   Expanded(child: Text(quiz.options[i], style: theme.textTheme.bodyLarge)),
                   if (picked != null && i == quiz.answer) const Icon(Icons.check_circle, color: good, size: 20),
-                  if (picked != null && i == picked && !correct) const Icon(Icons.cancel, color: bad, size: 20),
+                  if (picked != null && i == picked && !correct) Icon(Icons.cancel, color: bad, size: 20),
                 ]),
               ),
             ),

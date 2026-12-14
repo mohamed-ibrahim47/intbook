@@ -24,7 +24,9 @@ void main() {
     expect(stack.index, 3);
   });
 
-  test('dark theme is pure black with white text and the violet accent', () {
+  test('dark theme is pure black with white text and the crimson accent', () {
+    expect(accentDark, const Color(0xFFF0435E));
+    expect(accentLight, const Color(0xFFC8243C));
     final d = intbookTheme(Brightness.dark);
     expect(d.scaffoldBackgroundColor, const Color(0xFF000000));
     expect(d.colorScheme.onSurface, const Color(0xFFFFFFFF));
@@ -32,6 +34,15 @@ void main() {
     final l = intbookTheme(Brightness.light);
     expect(l.scaffoldBackgroundColor, const Color(0xFFFFFFFF));
     expect(l.colorScheme.primary, accentLight);
+  });
+
+  test('errors are amber so they never look like the crimson accent', () {
+    final d = intbookTheme(Brightness.dark).colorScheme;
+    expect(d.error, const Color(0xFFFFB547));
+    expect(d.onError, const Color(0xFF1A1206));
+    final l = intbookTheme(Brightness.light).colorScheme;
+    expect(l.error, const Color(0xFFB45309));
+    expect(l.onError, const Color(0xFFFFFFFF));
   });
 
   testWidgets('logo golden', (t) async {
