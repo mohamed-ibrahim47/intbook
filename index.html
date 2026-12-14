@@ -16,9 +16,9 @@
 :root {
   --bg: #050507; --s1: #111114; --s2: #18181D; --line: #26262B;
   --tx: #F2F2F5; --mu: #9A9AA2; --dim: #66666E;
-  --vi: #FF5C75; --gr: #3DD68C; --sky: #5BB4FF; --am: #FFB547; --co: #FF6F7D;
-  --grad: linear-gradient(135deg, #E8364F, #FF8A9B);
-  --hero: linear-gradient(135deg, #B81D34, #3A0A12);
+  --vi: #2DD4BF; --gr: #3DD68C; --sky: #5BB4FF; --am: #FFB547; --co: #FF6F7D;
+  --grad: linear-gradient(135deg, #14B8A6, #5EEAD4);
+  --hero: linear-gradient(135deg, #0F766E, #042F2A);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -30,27 +30,27 @@ code { font-family: "JetBrains Mono", monospace; font-size: .9em; background: va
 h1, h2, .logo, .stat b { font-family: "Bricolage Grotesque", Onest, sans-serif; }
 
 .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-.sky::before { content: ""; position: absolute; width: 900px; height: 900px; left: -220px; top: -520px; background: radial-gradient(circle, rgba(232,54,79,.40), transparent 62%); }
-.sky::after { content: ""; position: absolute; width: 760px; height: 760px; right: -280px; top: 38%; background: radial-gradient(circle, rgba(232,54,79,.14), transparent 65%); }
+.sky::before { content: ""; position: absolute; width: 900px; height: 900px; left: -220px; top: -520px; background: radial-gradient(circle, rgba(20,184,166,.40), transparent 62%); }
+.sky::after { content: ""; position: absolute; width: 760px; height: 760px; right: -280px; top: 38%; background: radial-gradient(circle, rgba(20,184,166,.14), transparent 65%); }
 
 nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: rgba(5,5,7,.72); border-bottom: 1px solid rgba(255,255,255,.06); }
 nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; color: var(--tx); }
-.logo img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 18px rgba(200,36,60,.45); }
+.logo img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 18px rgba(15,118,110,.45); }
 nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; font-weight: 600; }
 nav .links a { color: var(--mu); }
 nav .links a:hover { color: var(--tx); }
 @media (max-width: 760px) { nav .links a:not(.keep) { display: none; } }
 
 .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; padding: 72px 0 40px; }
-.badge { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: rgba(240,67,94,.12); border: 1px solid rgba(240,67,94,.3); color: #FFD6DC; }
+.badge { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.3); color: #CCFBF1; }
 .badge b { width: 7px; height: 7px; border-radius: 50%; background: var(--gr); box-shadow: 0 0 10px var(--gr); }
 h1 { font-size: clamp(38px, 5.4vw, 64px); line-height: 1.04; letter-spacing: -0.035em; margin: 18px 0 18px; font-weight: 800; }
 h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lead { font-size: 18px; color: var(--mu); max-width: 540px; margin: 0 0 28px; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 22px; border-radius: 14px; font-weight: 700; font-size: 15px; transition: transform .2s, box-shadow .2s; }
-.btn.main { background: var(--grad); color: #fff; box-shadow: 0 10px 30px -8px rgba(232,54,79,.6); }
+.btn.main { background: var(--grad); color: #04201C; box-shadow: 0 10px 30px -8px rgba(20,184,166,.6); }
 .btn.ghost { border: 1px solid var(--line); color: var(--tx); background: rgba(255,255,255,.03); }
 .btn:hover { transform: translateY(-2px); }
 
@@ -63,7 +63,7 @@ h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: te
 .phones .p1 img, .crop img { aspect-ratio: 360 / 780; object-fit: cover; object-position: top; }
 .crop2 img { aspect-ratio: 360 / 780; object-fit: cover; object-position: 0 56%; }
 @keyframes float { 50% { transform: var(--base) translateY(-14px); } }
-.glow { position: absolute; left: 50%; top: 45%; width: 420px; height: 420px; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(232,54,79,.5), transparent 65%); filter: blur(10px); }
+.glow { position: absolute; left: 50%; top: 45%; width: 420px; height: 420px; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(20,184,166,.5), transparent 65%); filter: blur(10px); }
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; padding-top: 48px; }
   .phones { height: 520px; }
@@ -87,10 +87,10 @@ h2 { font-size: clamp(28px, 3.6vw, 44px); letter-spacing: -0.025em; line-height:
 .shots .phone { position: relative; width: 250px; }
 .shots .phone + .phone { margin-top: 60px; }
 .shots .card-shot { position: relative; width: 340px; border-radius: 22px; overflow: hidden; border: 1px solid #2A2A32; box-shadow: 0 40px 80px -20px rgba(0,0,0,.9); cursor: zoom-in; }
-.shots::before { content: ""; position: absolute; inset: 10% 15%; background: radial-gradient(circle, var(--c, rgba(232,54,79,.35)), transparent 65%); filter: blur(20px); z-index: -1; }
+.shots::before { content: ""; position: absolute; inset: 10% 15%; background: radial-gradient(circle, var(--c, rgba(20,184,166,.35)), transparent 65%); filter: blur(20px); z-index: -1; }
 ul.ticks { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; }
 ul.ticks li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; color: #D8D8E0; }
-ul.ticks li::before { content: "✓"; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(232,54,79,.16); color: var(--vi); margin-top: 1px; }
+ul.ticks li::before { content: "✓"; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(20,184,166,.16); color: var(--vi); margin-top: 1px; }
 ul.ticks b { color: #fff; }
 @media (max-width: 900px) {
   .feature { grid-template-columns: 1fr; gap: 30px; }
@@ -102,7 +102,7 @@ ul.ticks b { color: #fff; }
 
 .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 34px; counter-reset: step; }
 .flow .card { position: relative; }
-.flow .card::before { counter-increment: step; content: counter(step); position: absolute; top: 18px; right: 18px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(240,67,94,.14); color: var(--vi); }
+.flow .card::before { counter-increment: step; content: counter(step); position: absolute; top: 18px; right: 18px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: rgba(45,212,191,.14); color: var(--vi); }
 .note { color: var(--dim); font-size: 13.5px; margin-top: 14px; max-width: 760px; }
 @media (max-width: 900px) { .flow { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .flow { grid-template-columns: 1fr; } }
@@ -187,7 +187,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div class="stats reveal">
     <div class="stat"><b>0</b><span>accounts, servers or analytics</span></div>
     <div class="stat"><b>2</b><span>book formats, PDF and EPUB</span></div>
-    <div class="stat"><b>485</b><span>automated tests, from page parsing to every screen</span></div>
+    <div class="stat"><b>486</b><span>automated tests, from page parsing to every screen</span></div>
     <div class="stat"><b>100%</b><span>open source, Apache 2.0</span></div>
   </div>
 
@@ -269,7 +269,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
     <p class="sub">Everything except the writing happens on your phone.</p>
     <div class="flow">
       <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">📄</div><h3>Read the book</h3><p>The text of each page is extracted on the phone, from PDF or EPUB. The file itself never leaves.</p></div>
-      <div class="card"><div class="ic" style="background: rgba(240,67,94,.14)">🗺️</div><h3>Map the ideas</h3><p>Chapter by chapter, the AI lists the concepts and what each one needs first.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(45,212,191,.14)">🗺️</div><h3>Map the ideas</h3><p>Chapter by chapter, the AI lists the concepts and what each one needs first.</p></div>
       <div class="card"><div class="ic" style="background: rgba(61,214,140,.14)">✍️</div><h3>Write the posts</h3><p>Only the pages for the next ideas are sent to the AI you chose, which writes posts, carousels, reels and checks.</p></div>
       <div class="card"><div class="ic" style="background: rgba(255,111,125,.14)">✓</div><h3>Check every quote</h3><p>Each post's quote is matched against its page on the phone. If it isn't there, the post is dropped.</p></div>
     </div>
@@ -281,7 +281,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
     <p class="sub">Pick a service on first run and switch any time in Settings. Keys are kept in Android secure storage and sent only to that service.</p>
     <div class="cards three">
       <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">✦</div><h3>Gemini (free)</h3><p>Your own free key from Google AI Studio, about a minute to set up. IntBook spreads the work over days to stay in the free daily limit and shows how much is left.</p></div>
-      <div class="card"><div class="ic" style="background: rgba(240,67,94,.14)">🔑</div><h3>Claude API key</h3><p>Your own Anthropic key, paid per use, with better posts for dense books. Each model shows a rough price per book, and the Library shows what you've spent this month.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(45,212,191,.14)">🔑</div><h3>Claude API key</h3><p>Your own Anthropic key, paid per use, with better posts for dense books. Each model shows a rough price per book, and the Library shows what you've spent this month.</p></div>
       <div class="card soon"><div class="ic" style="background: rgba(255,181,71,.14)">⌘</div><h3>My Claude Code</h3><p>Your Claude plan writes the posts through Claude Code, using a private GitHub repo of your own. No API key.</p></div>
     </div>
   </section>
@@ -319,7 +319,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
     <h2>Your books stay on your phone</h2>
     <p class="sub">There is no IntBook server. Read the <a href="privacy.html">privacy policy</a>.</p>
     <div class="cards">
-      <div class="card"><div class="ic" style="background: rgba(240,67,94,.14)">🔒</div><h3>No account</h3><p>No sign-up and no login. Nothing to create except your own AI key.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(45,212,191,.14)">🔒</div><h3>No account</h3><p>No sign-up and no login. Nothing to create except your own AI key.</p></div>
       <div class="card"><div class="ic" style="background: rgba(61,214,140,.14)">📱</div><h3>On the phone</h3><p>Books, posts and progress live in the app's private storage. The PDF or EPUB is never uploaded.</p></div>
       <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">🌐</div><h3>Only the pages needed</h3><p>Just the text of the pages for the next posts goes to the AI service you chose. That service's terms apply.</p></div>
       <div class="card"><div class="ic" style="background: rgba(255,181,71,.14)">🚫</div><h3>No tracking</h3><p>No analytics, no telemetry, no ads. Keys are never logged and never exported.</p></div>
