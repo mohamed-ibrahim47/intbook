@@ -108,8 +108,7 @@
   (2) Robotic voice: `natural_voice.dart` (download), `speech_maker.dart` (sherpa-onnx isolate), `ReelNarrator`;
   Settings > Reel voice, and an offer on the reels. `tool/voice_check.dart` runs the real model on the PC. Release
   APKs now contain arm64 libraries only. **Waiting on the user:** phone test (voice speed on a real phone is
-  unmeasured; early posts have only run against a fake AI). The website's privacy page doesn't mention the
-  optional voice download from Hugging Face yet.
+  unmeasured; early posts have only run against a fake AI).
 - 2026-12-25: **Third phone test: "it all stays still, like pictures"** (1.2.1, code 4). 1.2.0 showed 234 / 337 and no
   post. Found: a timeout has no HTTP status, so it never fell back to the cheap model (3 x 90 s, then the next
   batch the same), and no screen said what a fill was doing. Which request was slow on the phone is not known (no
@@ -166,6 +165,9 @@
   spinner or clock while there are unread posts. The empty feed keeps its live card. The user on the phone: "its good
   now, commit, push and update the release": build 7 replaced the APK on v1.0.0 (the tag stays where it was; the
   release notes name the commit). **Not confirmed yet:** Ask with real Gemini.
+- 2026-12-27: **Website updated for build 7** (`gh-pages`, at the user's request): home page (feed, threads and Ask, natural
+  voice, 56 MB, 64-bit, new pictures) and privacy policy (questions, notes on wrong posts, Hugging Face, the phone's
+  speech engine, Share). When the app sends something new anywhere, the policy changes in the same release.
 
 ## Decisions made while building
 
