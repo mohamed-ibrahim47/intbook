@@ -25,25 +25,38 @@ li { margin: 6px 0; }
 <div class="wrap">
   <a class="top" href="index.html"><img src="images/icon.png" alt="">IntBook</a>
   <h1>Privacy policy</h1>
-  <p class="date">Last updated 14 December 2026 · applies to IntBook 1.0.0 for Android</p>
+  <p class="date">Last updated 27 December 2026 · applies to IntBook 1.0.0 (build 7) for Android</p>
 
   <div class="box">
-    <p><b>In short:</b> there is no IntBook server and no account. Your books, posts and progress stay on your phone. The only data that leaves it is the text of the pages needed for the next posts, sent to the AI service you chose, with your own key.</p>
+    <p><b>In short:</b> there is no IntBook server and no account. Your books, posts and progress stay on your phone. What leaves it is the text needed to write your posts and to answer the questions you ask, sent to the AI service you chose, with your own key. If you choose to download the natural reel voice, the app fetches it from Hugging Face.</p>
   </div>
 
-  <h2>What stays on your phone</h2>
+  <h2>What is kept on your phone</h2>
   <ul>
     <li>The PDF and EPUB files you add, and the text extracted from them.</li>
     <li>The concept maps, posts, reels, quick checks, saved posts and your progress.</li>
+    <li>The questions you ask in the app, with their answers, and the notes you write when you mark a post as wrong.</li>
+    <li>The natural reel voice, if you downloaded it.</li>
     <li>Your settings, and your AI key, which is kept in Android secure storage.</li>
   </ul>
-  <p>All of this is in the app's private storage. Uninstalling the app deletes it.</p>
+  <p>All of this is kept in the app's private storage, and uninstalling the app deletes it. The parts that are also sent to the AI service you chose are listed below.</p>
 
   <h2>What is sent, and to whom</h2>
   <ul>
-    <li><b>To the AI service you chose</b> (Google Gemini or Anthropic Claude): the text of the pages needed to map a chapter or write the next posts, the instructions IntBook uses, and your key to identify you to that service. The book file itself is never uploaded.</li>
+    <li><b>To the AI service you chose</b> (Google Gemini or Anthropic Claude):
+      <ul>
+        <li>the text of the pages needed to map a chapter, write the next posts or answer your question;</li>
+        <li>what the app already knows about those ideas: book titles, the ideas' names and short summaries, and the titles of posts already written;</li>
+        <li>the question you type in Ask;</li>
+        <li>when you mark a post as wrong: that post and the note you wrote;</li>
+        <li>the instructions IntBook uses, and your key to identify you to that service.</li>
+      </ul>
+      The book file itself is never uploaded.</li>
     <li><b>Google Gemini:</b> Google's terms apply. On Google's free tier, text you send may be used by Google to improve its products.</li>
     <li><b>Anthropic Claude:</b> Anthropic's API terms apply. If you turn on web sources for history cards, Anthropic runs the web searches.</li>
+    <li><b>Hugging Face</b> (only if you tap Download for the natural reel voice): the app downloads the voice files, about 145 MB, from huggingface.co. If the download is cut off, it goes on when you open the app again. Like any website, Hugging Face can see your IP address. No book text, question or key is sent to it. Reels are then read aloud on the phone, offline, and you can delete the voice in Settings.</li>
+    <li><b>Your phone's own speech engine</b> (when you don't use the natural voice): the words of a reel are passed to the text-to-speech app set up on your phone, which has its own terms.</li>
+    <li><b>An app you share to</b> (only when you tap Share): that post's text, with the book's title and page, goes to the app you pick.</li>
     <li><b>GitHub</b> (only in My Claude Code mode, which is not available in 1.0.0): a private repo of your own that holds the extracted text of your books and your progress.</li>
   </ul>
   <p>IntBook sends nothing to me or to anyone else. Your key is sent only to its own service's API, is never logged, and is never included in an export.</p>
@@ -57,7 +70,7 @@ li { margin: 6px 0; }
 
   <h2>Permissions</h2>
   <ul>
-    <li><b>Internet and network state:</b> to reach the AI service you chose, and to wait for Wi-Fi before background work.</li>
+    <li><b>Internet and network state:</b> to reach the AI service you chose, to download the natural reel voice if you ask for it, and to wait for Wi-Fi before background work.</li>
     <li><b>Notifications, foreground service, wake lock and start at boot:</b> so posts can be prepared in the background while your phone charges, and so that work survives a restart.</li>
   </ul>
   <p>IntBook doesn't ask for your contacts, location, camera, microphone or files. You pick each book yourself with Android's file picker.</p>

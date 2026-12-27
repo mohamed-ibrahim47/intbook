@@ -7,7 +7,7 @@
 <meta name="description" content="Learn the technical books you own, one short post at a time. IntBook turns your PDF and EPUB books into a feed of posts, carousels, reels and quick checks, in the order the ideas build on each other. Open source, no account, your own Gemini or Claude key.">
 <meta property="og:title" content="IntBook">
 <meta property="og:description" content="Learn the technical books you own, one short post at a time.">
-<meta property="og:image" content="images/feed_text.png">
+<meta property="og:image" content="images/feed_posts.png">
 <meta name="theme-color" content="#F4F8F7">
 <link rel="icon" href="images/icon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -196,7 +196,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div class="stats reveal">
     <div class="stat"><b>0</b><span>accounts, servers or analytics</span></div>
     <div class="stat"><b>2</b><span>book formats, PDF and EPUB</span></div>
-    <div class="stat"><b>486</b><span>automated tests, from page parsing to every screen</span></div>
+    <div class="stat"><b>634</b><span>automated tests, from page parsing to every screen</span></div>
     <div class="stat"><b>100%</b><span>open source, Apache 2.0</span></div>
   </div>
 
@@ -208,15 +208,31 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
         <p class="sub">Each post teaches one idea from your book in a few lines, with the code and terms kept exact.</p>
         <ul class="ticks">
           <li><span><b>Every post quotes its page,</b> and the app checks the quote really appears there before showing it. A post that can't prove itself never reaches your feed.</span></li>
+          <li><span><b>It scrolls like social media.</b> Posts, diagrams, reels and quick checks in one feed, with a circle per topic that fills up as you read. The numbers are your own progress; there are no invented likes.</span></li>
+          <li><span><b>It keeps going.</b> New posts are written while you read, so you don't have to refresh.</span></li>
           <li><span><b>Carousels</b> walk through a process step by step, with small diagrams.</span></li>
           <li><span><b>Got it, Save, or This is wrong.</b> A post you flag is rewritten from its pages with a stricter prompt.</span></li>
           <li><span><b>Arabic or English posts.</b> Code and technical terms stay in English.</span></li>
         </ul>
       </div>
-      <div class="shots"><div class="phone"><img src="images/feed_text.png" alt="A text post citing its page" loading="lazy"></div><div class="phone"><img src="images/feed_carousel.png" alt="A carousel post" loading="lazy"></div></div>
+      <div class="shots"><div class="phone"><img src="images/feed_posts.png" alt="Posts in the feed, each citing its page" loading="lazy"></div><div class="phone"><img src="images/feed_mix.png" alt="A reel and a quick check between the posts" loading="lazy"></div></div>
     </div>
 
-    <div class="feature flip reveal" style="--c: rgba(91,180,255,.22)">
+    <div class="feature flip reveal" style="--c: rgba(20,184,166,.24)">
+      <div>
+        <div class="kicker">Threads and Ask</div>
+        <h2>Ask the book, get the page</h2>
+        <p class="sub">Everything about one idea sits in one thread: the lesson, then examples, comparisons and traps to avoid.</p>
+        <ul class="ticks">
+          <li><span><b>Ask your own question</b> at the bottom of a thread. The answer comes from the book's pages.</span></li>
+          <li><span><b>No quote, no answer.</b> It is shown only with words that are really in the book. If the pages don't answer it, the app says so.</span></li>
+          <li><span><b>Your questions stay in the thread,</b> on your phone, next to the posts they belong to.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/thread.png" alt="A thread about one idea, with a box to ask the book" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature reveal" style="--c: rgba(91,180,255,.22)">
       <div>
         <div class="kicker">Concept map</div>
         <h2>Ideas in learning order</h2>
@@ -230,7 +246,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/map_path.png" alt="The concept map, path view" loading="lazy"></div></div>
     </div>
 
-    <div class="feature reveal" style="--c: rgba(61,214,140,.2)">
+    <div class="feature flip reveal" style="--c: rgba(61,214,140,.2)">
       <div>
         <div class="kicker">Quick checks</div>
         <h2>It asks again about what didn't stick</h2>
@@ -244,12 +260,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div></div>
     </div>
 
-    <div class="feature flip reveal" style="--c: rgba(255,111,125,.2)">
+    <div class="feature reveal" style="--c: rgba(255,111,125,.2)">
       <div>
         <div class="kicker">Reels</div>
         <h2>Short slides, read aloud</h2>
-        <p class="sub">A swipeable reel for each idea: a few slides with diagrams, read by your phone's own voice.</p>
+        <p class="sub">A swipeable reel for each idea: a few slides with diagrams, read aloud in English or Arabic.</p>
         <ul class="ticks">
+          <li><span><b>A natural voice that runs on the phone,</b> if you want it: one 145 MB download, then it works offline. Without it, reels use your phone's own voice.</span></li>
           <li><span><b>Nothing is generated as video.</b> Slides are drawn on the phone, so reels cost no more than a post.</span></li>
           <li><span><b>Captions</b> follow the voice, and the source page is always shown.</span></li>
         </ul>
@@ -257,7 +274,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div></div>
     </div>
 
-    <div class="feature reveal" style="--c: rgba(255,181,71,.2)">
+    <div class="feature flip reveal" style="--c: rgba(255,181,71,.2)">
       <div>
         <div class="kicker">History mode</div>
         <h2>Where an idea came from, and why</h2>
@@ -328,6 +345,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <figure><div class="phone"><img src="images/library.png" alt="Library" loading="lazy"></div><figcaption>Library</figcaption></figure>
       <figure><div class="phone"><img src="images/feed_text.png" alt="A post" loading="lazy"></div><figcaption>A post</figcaption></figure>
       <figure><div class="phone"><img src="images/feed_carousel.png" alt="A carousel" loading="lazy"></div><figcaption>A carousel</figcaption></figure>
+      <figure><div class="phone"><img src="images/thread.png" alt="A thread" loading="lazy"></div><figcaption>A thread</figcaption></figure>
       <figure><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div><figcaption>Quick check</figcaption></figure>
       <figure><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div><figcaption>A reel</figcaption></figure>
       <figure><div class="phone"><img src="images/map_path.png" alt="Concept map" loading="lazy"></div><figcaption>Concept map</figcaption></figure>
@@ -342,7 +360,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
     <div class="cards">
       <div class="card"><div class="ic" style="background: rgba(14,147,132,.12)">🔒</div><h3>No account</h3><p>No sign-up and no login. Nothing to create except your own AI key.</p></div>
       <div class="card"><div class="ic" style="background: rgba(61,214,140,.14)">📱</div><h3>On the phone</h3><p>Books, posts and progress live in the app's private storage. The PDF or EPUB is never uploaded.</p></div>
-      <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">🌐</div><h3>Only the pages needed</h3><p>Just the text of the pages for the next posts goes to the AI service you chose. That service's terms apply.</p></div>
+      <div class="card"><div class="ic" style="background: rgba(91,180,255,.14)">🌐</div><h3>Only the pages needed</h3><p>Just the text needed for the next posts, and the questions you ask, goes to the AI service you chose. That service's terms apply.</p></div>
       <div class="card"><div class="ic" style="background: rgba(255,181,71,.14)">🚫</div><h3>No tracking</h3><p>No analytics, no telemetry, no ads. Keys are never logged and never exported.</p></div>
     </div>
   </section>
@@ -362,7 +380,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <section id="download" class="reveal">
     <div class="kicker">Download</div>
     <h2>Get it on your Android phone</h2>
-    <p class="sub">Free, no ads, no account. Android 7 or newer, 74 MB. The file comes straight from the project's GitHub releases, signed by me.</p>
+    <p class="sub">Free, no ads, no account. A 64-bit phone with Android 7 or newer, 56 MB. The file comes straight from the project's GitHub releases, signed by me.</p>
     <div class="cta" style="margin-top: 22px">
       <a class="btn main" href="https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk">Download intbook-1.0.0.apk</a>
       <a class="btn ghost" href="https://github.com/mohamed-ibrahim47/intbook/releases">All versions and what's new</a>
