@@ -34,7 +34,7 @@ and a learning path, and history mode with sources. No competitor combines these
 - Post language setting: English (default), Arabic; code and technical terms stay English.
   **Posts only** — the app's interface stays English in v1 (Arabic UI later). Arabic posts render
   right-to-left with English code blocks left-to-right. Changing the language affects new posts only
-  (no quota spent rewriting old ones). Reels read Arabic posts with the phone's Arabic voice.
+  (no quota spent rewriting old ones). Reels are read in the post's language (§5.4).
 - Export/import of all app data (move phones without losing progress).
 - Public GitHub repo **`intbook`**, Apache-2.0, README with screenshots, setup for each AI option,
   privacy notes. APKs on GitHub Releases.
@@ -160,7 +160,8 @@ Code) → setup for that choice → "Add your first book" → language + history
 2. **Chapters:** from the PDF outline/bookmarks or EPUB table of contents; fallback windows of ~20 pages.
 3. **Map pass (once per book, up front):** one cheap request per chapter returns concepts:
    `{name, one-line summary, prerequisites (concept names), pages}`. Long chapters are split.
-   This must finish before the book's posts start, because the feed is not in chapter order.
+   Posts start from the part already mapped (user's phone test, 2026-12-25; §5.5). The cost: a prerequisite
+   explained later in the book is not known yet for the first posts.
 4. **Merge:** dedupe concepts within the book; when a book's map is done, one request matches its
    concepts against the existing map ("replication" in book A ≈ "replicas" in book B). Merged concepts
    are marked "in 2 books" on the map; the user can split a wrong merge.
@@ -171,15 +172,16 @@ Code) → setup for that choice → "Add your first book" → language + history
 
 ### 5.4 Posts and the source-of-truth rules
 
-Post kinds (mockup `post-types.html`):
+Post kinds (mockup `post-types.html`; they look as in §5.8 "The feed"):
 
 | Kind | Where | Content |
 |---|---|---|
-| Text post | Feed | Short explanation + code blocks, ✓ Got it / 🔖 Save / ⚠ This is wrong |
+| Text post | Feed | A hook title, a short explanation + code blocks, sometimes one diagram |
 | Carousel | Feed | 3–6 slides with diagrams, swiped sideways |
-| Quick check | Feed | Multiple-choice question on a concept seen days ago |
+| Quick check | Feed | Multiple-choice question on a concept seen days ago, drawn like a poll |
 | History card | Feed (history mode on) | Origin/why of a concept, with sources |
-| Reel | **Reels tab** | Full-screen ~1 min: animated diagram scenes + captions, read aloud by the phone's TTS; swipe up for next |
+| Reel | **Reels tab**, and as a card in the feed | Full-screen ~1 min: animated diagram scenes + captions, read aloud by the natural voice (or the phone's TTS); swipe up for next |
+| Answer | The idea's thread | The reader's own question, answered from the book ("Ask") |
 
 **Books are the source of truth:**
 - Teaching posts (text, carousel, reel, quick check) are written **only from the pages the map
@@ -187,6 +189,9 @@ Post kinds (mockup `post-types.html`):
 - **Free grounding check:** the writer must attach to each claim a short verbatim quote + page; the
   app checks the quote really appears in that page's extracted text (string match after normalising
   whitespace/hyphenation). Posts that fail are regenerated once, then dropped. No extra tokens.
+- **Ask (user's pick, 2026-12-27):** a question about an idea is one request to the cheap model with the idea's pages and
+  the book pages that share the question's words. The answer is shown only with at least one quote that is really on
+  those pages; otherwise the app says it isn't there. Answers stay in the thread, never in the feed or a feed pack.
 - **History posts:** web lookup with links where available (Claude Code's own web search; Claude API
   web search only if the user enables it, since it's billed extra), otherwise the AI's own knowledge,
   tagged. Gemini writes them from its own knowledge: Google's Search grounding terms allow grounded
@@ -204,12 +209,39 @@ rendered by Flutter — never generated images.
 
 ### 5.5 Tracking, spaced checks, and quota
 
-- **Seen:** a post on screen ≥ ~3 s (reels: ≥ 50% watched). ✓ Got it also marks seen.
+- **Seen:** a post on screen ≥ ~3 s (reels: ≥ 50% watched). ✓ Got it also marks seen; the post stays where it is.
 - **Passed:** concept's quick check answered correctly. Checks are scheduled after 1, 3, 7, 14 days
   (simple Leitner boxes); a wrong answer resets the box.
 - Map colours: not seen / seen / passed; the next concept is marked with the bookmark-ribbon accent.
+- **Nothing to read yet (phone test, 2026-12-25):** the first two lessons are one-concept requests to the cheap
+  model, so the first post and reel take one small answer. While a fill runs, Feed, Reels and Library show the
+  step, a clock and the last failure; "Coming up" lists untaught concepts with the map's one-line summary (labelled
+  as AI summaries: they are not quote-checked). A writer model that doesn't answer in 90 s is replaced by the
+  cheap one for the rest of the fill.
+- **No endless loading (user's phone test, 2026-12-27):** a fill can run for many minutes, so something moves only
+  where the reader is really waiting: an empty Feed or Reels, and the very end of them. With unread posts the feed
+  shows nothing, and Library says what is being written without a spinner or a clock. A pull ends as soon as the
+  feed is laid out anew; the writing goes on behind it (a Claude Code sync is still waited for).
 - **Generate ahead:** keep ~20 unseen posts ready across active books (plus a few reels). Refill while
   the app is open and in a background job (Android WorkManager, on Wi-Fi/charging by default).
+- **Endless feed (user's phone test, 2026-12-24):** the reader never has to refresh. Reading or skimming
+  near the end writes more; each concept gets a lesson, then up to three follow-up rounds of three posts
+  (example, pitfall, why / compare, recall, steps / deep dive, scenario, summary), half of each refill new
+  concepts and half follow-ups. Follow-ups pass the same quote check; a failing one is left out. With a
+  paid Claude API key there are no follow-ups, so the "≈ $X per book" estimate holds; Claude Code mode
+  still writes one lesson per concept.
+- **Posts before the map is done (user's phone test, 2026-12-25):** a fill maps until a new book has 4 concepts,
+  writes, then goes on in slices of 6 map requests with writing in between. Follow-ups, history cards aside,
+  wait for the end of the map; so does linking to other books. Books cut into more than 60 chapters (slide
+  decks list every slide) have neighbouring chapters of up to 3 pages read together, 12 pages a request.
+- **Natural reel voice (2026-12-25):** Supertonic 3 (31 languages, one model for English and Arabic, reads
+  English terms inside Arabic) through sherpa-onnx, on the phone. Not in the APK: 145 MB, downloaded once from
+  a pinned Hugging Face revision when the reader asks, SHA-256 checked, resumable. Made in its own isolate, a
+  scene ahead; any failure falls back to the phone's voice. Compared on a PC: Kokoro took 4 s per second of
+  speech (Supertonic under 1) and has no Arabic.
+- **Automatic retry:** a failed update is tried again by itself after 30 s, 1, 2, 5, then every 15 min
+  (12 tries, and again when the app is reopened), and just after the free quota resets. When the Gemini
+  writer model is overloaded or used up for the day, the same request goes to the cheap model.
 - **Quota planner:** tracks requests and tokens per provider per day (Gemini RPD resets at midnight
   Pacific); never spends more than a set share of the daily free quota on the map pass, so the feed
   keeps flowing. Library tab shows "today 14 / ~500 requests" for Gemini, spend so far for Claude.
@@ -242,12 +274,21 @@ Public repo `intbook`:
 - Bottom tabs: **Feed · Reels · Map · Library** (mockup `tabs-and-map.html`); Settings from Library.
 - **Map:** toggle between **Graph** (boxes + arrows, zoom, filter by book, "in 2 books" marker) and
   **Learning path** (per-topic path with % and "next", Duolingo-style).
+- **Names (user's phone test, 2026-12-27):** a chapter name stored in the file is shown only if it tells a reader something.
+  "img_01", "Slide 12" or "Part 3" don't: such neighbouring chapters are joined into parts of about 8 ideas, called by
+  the idea most of the others build on (`core/chapter_names.dart`; circles, progress strips, learning path, page labels).
+- **The feed (user's pick, 2026-12-27: "C mix", `docs/superpowers/specs/2026-12-27-social-feed-design.md`):** posts,
+  quick checks, reels and progress strips in one list, signed by the book, with topic circles on top and a thread per
+  idea (lesson, follow-ups, reels, the reader's questions). New things join only below what was already drawn. No
+  made-up likes, followers or numbers: every number on screen is the reader's own progress.
 - **Library:** books with progress, map-building status, pause, active provider, today's quota,
   history-mode switch; "＋" to add a book.
 - **Icon:** E3 — bookmark-ribbon "I" with rounded corners beside a rounded bold "B", white on black
   (`icon-v4.html`, symbol `E3`). Final vector redrawn cleanly at build time.
 - **Theme matches the icon:** dark by default (pure black, white text), light theme swaps them.
-  One accent colour only, for progress states and the "next" bookmark; everything else monochrome.
+  One accent colour only, for progress states and the "next" bookmark; everything else monochrome, except the
+  picture cards in the feed: six dark colours with white text (contrast over 7:1), amber for "Watch out" and indigo
+  for reels.
   Exact shades tuned in a mockup during the build. **Accent: teal** (`#2DD4BF` on black with dark text
   `#04201C`, `#0E9384` on white with white text; user's pick, 2026-12-14, replacing violet so the app
   looks unlike Buddy; crimson was tried and dropped as too alarm-like for long reading). Errors stay red `#E5484D`.
@@ -257,7 +298,8 @@ Public repo `intbook`:
 - Local database (SQLite; e.g. drift): books, chapters, pages, concepts, edges, merges, posts,
   seen events, quiz schedule, flags, provider usage, settings.
 - Export/import: one archive of the database + book files (keys excluded).
-- No analytics, no telemetry. Network calls only to the chosen provider (and GitHub in Claude Code mode).
+- No analytics, no telemetry. Network calls only to the chosen provider (GitHub in Claude Code mode, and Hugging Face
+  for the optional voice download).
 
 ## 6. Risks to test early (spikes before the feature work)
 

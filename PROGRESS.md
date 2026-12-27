@@ -95,6 +95,29 @@
   Goldens, README shots and the site re-rendered; the site is now light with a dark-and-light section.
   The release APK was rebuilt with teal and replaced on v1.0.0. **Waiting on the user:** phone test,
   Gemini live checks, OAuth client id, real phone screenshots.
+- 2026-12-24: **First phone test, two complaints fixed** (1.1.0, code 2). (1) No retry: Gemini timeouts and dropped
+  connections are now retried, an overloaded or used-up writer model falls back to the cheap one within the
+  request, and `AppState` plans its own next fill (`retryDelays`, quota reset, app reopened). (2) The feed ran
+  dry: only app start and a pull refilled it, and a concept got one post for life. Now reading or nearing the
+  end refills (`_topUp`, `nearEnd`), and `lib/engine/more_writer.dart` + `engine/prompts/write_more.md` write up to 9
+  quote-checked follow-ups per concept (rounds done in settings `more:<conceptId>`). New posts appear during
+  a fill; the feed and reels end with a status line. **Waiting on the user:** phone test of 1.1.0 (the
+  follow-up prompt has only run against a fake AI, not live Gemini).
+- 2026-12-25: **Second phone test** (1.2.0, code 3). (1) Posts waited for the whole map (a slide deck with 337
+  one-page "chapters"): `FeedFiller` now maps and writes in turns, and `MapBuilder` groups tiny chapters.
+  (2) Robotic voice: `natural_voice.dart` (download), `speech_maker.dart` (sherpa-onnx isolate), `ReelNarrator`;
+  Settings > Reel voice, and an offer on the reels. `tool/voice_check.dart` runs the real model on the PC. Release
+  APKs now contain arm64 libraries only. **Waiting on the user:** phone test (voice speed on a real phone is
+  unmeasured; early posts have only run against a fake AI). The website's privacy page doesn't mention the
+  optional voice download from Hugging Face yet.
+- 2026-12-25: **Third phone test: "it all stays still, like pictures"** (1.2.1, code 4). 1.2.0 showed 234 / 337 and no
+  post. Found: a timeout has no HTTP status, so it never fell back to the cheap model (3 x 90 s, then the next
+  batch the same), and no screen said what a fill was doing. Which request was slow on the phone is not known (no
+  log). Now: one 90 s wait, then the cheap model for the rest of that fill (`GeminiProvider._writerDown`), thinking
+  level "low" for the writer; the first two lessons are one-concept requests to the cheap model
+  (`starterWrites`); a transient write failure ends that round of writing; a bad reel no longer loses its
+  lesson. `FillStage` -> `FillStatus` (step, clock, last failure) on Feed, Reels and Library, and
+  `AppState.comingUp` lists ideas from the map with no AI request. **Waiting on the user:** phone test.
 - M11 review deferred minors: a refused downgrade/failed migration freezes on the launch screen; the
   history prompt still says "Use web search" to Gemini; stale grounding mentions in design/PLAN/a comment/a
   test file name; a keystore.properties missing a key fails late; the Android 7 icon looks slightly large.
@@ -120,6 +143,29 @@
 - **DB upgrades (M11):** `intbookDbVersion` is 1 at release. To change the schema: bump it, add the step
   to `intbookMigrations` in `app/lib/data/database.dart` under the new number, and update `onCreate`.
   A library from a newer app is refused, never wiped.
+- 2026-12-27: **A feed like social media** (test build 1.3.0, code 5). The user asked to see suggestions first and picked "C mix"
+  from three mockups: `docs/superpowers/specs/2026-12-27-social-feed-design.md`, plan
+  `docs/superpowers/plans/2026-12-27-social-feed.md`. Topic circles on top (`core/topics.dart`: chapters, or the whole
+  book when it averages under 2 ideas a chapter); posts, checks, reels and progress strips mixed by `ui/feed_mix.dart`,
+  which never moves what was drawn; posts signed by the book, long text behind "more", titles on coloured cards,
+  double tap = Got it; one thread per idea; **Ask** (`engine/asker.dart`, prompt `ask_book`, one cheap request, shown
+  only with a quote found in the book; hidden in Claude Code mode and without a key); Share. Got it now keeps the post
+  and can be taken back; checks have no Continue. The writer prompts ask for hook titles and allow one diagram on a
+  text post, so only posts written from now on have them. Also fixed: a post taller than the screen never counted as
+  read. The user tried it on the phone: "its good now". **Not confirmed yet:** Ask and the new prompts with real Gemini.
+- 2026-12-27: **Everything is release 1.0** (user's decision: it is still being tested). The version stays `1.0.0`; only
+  the build number goes up (now 6), because Android refuses an update with a lower one. The names 1.1.0, 1.2.x and 1.3.0
+  above were test builds and were never published. Same day: circles called "img_01" (chapter names stored in the
+  file) now carry the main idea of that part of the book: `core/chapter_names.dart`, also for the learning path, EPUB
+  page labels and book names; works on books already added. Checked on 2,903 chapter names of the user's 40 books: no
+  false alarms.
+- 2026-12-27: **No endless loading** (build 7). The user: "the user should see loading for ever!! it makes him nervous".
+  The line under the feed's title ran for the whole fill (the whole map plus the stock: many minutes), and a pull's
+  spinner waited for the same fill, while a pull during a fill changed nothing on screen. Now the line is gone,
+  `AppState.pull` waits only for the reload (and for a Claude Code sync), and `FillStatus(calm: true)` in Library has no
+  spinner or clock while there are unread posts. The empty feed keeps its live card. The user on the phone: "its good
+  now, commit, push and update the release": build 7 replaced the APK on v1.0.0 (the tag stays where it was; the
+  release notes name the commit). **Not confirmed yet:** Ask with real Gemini.
 
 ## Decisions made while building
 

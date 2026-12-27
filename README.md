@@ -15,12 +15,13 @@ It's open source and local-first. There's no IntBook server and no account. The 
 service you pick, with your own key or plan.
 
 <p>
-<img src="docs/screenshots/feed_text.png" width="200" alt="A post in the feed">
+<img src="docs/screenshots/feed_text.png" width="200" alt="The feed: topic circles, then a post with a diagram">
 <img src="docs/screenshots/feed_carousel.png" width="200" alt="A carousel post">
 <img src="docs/screenshots/reel_en.png" width="200" alt="A reel">
 <img src="docs/screenshots/map_graph.png" width="200" alt="The concept map">
 </p>
 <p>
+<img src="docs/screenshots/thread.png" width="200" alt="A thread about one idea">
 <img src="docs/screenshots/quiz.png" width="200" alt="A quick check">
 <img src="docs/screenshots/library.png" width="200" alt="The library">
 <img src="docs/screenshots/onboarding_1.png" width="200" alt="Choosing the AI service">
@@ -29,7 +30,7 @@ service you pick, with your own key or plan.
 ## Download
 
 **[Download IntBook 1.0.0 for Android](https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk)**
-(74 MB, Android 7.0 or newer) · [Release notes](https://github.com/mohamed-ibrahim47/intbook/releases/tag/v1.0.0)
+(56 MB, a 64-bit phone with Android 7.0 or newer) · [Release notes](https://github.com/mohamed-ibrahim47/intbook/releases/tag/v1.0.0)
 
 1. Open the link on your phone and download the APK.
 2. Open it, and allow installing from your browser or file manager when Android asks.
@@ -44,7 +45,13 @@ The APK is signed with this certificate (SHA-256):
   each quote really appears on that page before showing the post.
 - **Learning order.** IntBook builds a concept map of each book, links the same idea across books,
   and writes posts for what you're ready for next.
-- **Reels.** Short slides read aloud by your phone's voice. Nothing is generated as video.
+- **Reels.** Short slides read aloud in English or Arabic by a natural voice that runs on the phone
+  ([Supertonic 3](https://huggingface.co/Supertone/supertonic-3), an optional 145 MB download), or by the
+  phone's own voice. Nothing is generated as video.
+- **A feed that reads like social media.** Posts, diagrams, reels and quick checks in one scroll, with a circle per
+  topic that fills up as you read. The numbers are your own progress; there are no invented likes.
+- **Threads and Ask.** Everything about one idea in one place. Ask your own question and get an answer with quotes
+  from the book, or a plain "that isn't in these pages".
 - **Quick checks.** Spaced repetition on what you've seen.
 - **History mode (optional).** Where an idea came from and why, with web sources where the AI service
   provides them.
@@ -94,8 +101,9 @@ your Claude plan writes the posts through Claude Code on the web, with no API ke
 - Your books stay on your phone. Only the pages needed for a post are sent to the AI service you chose.
 - Keys and the GitHub token are kept in Android secure storage. They are never logged, never exported
   and never sent anywhere except that service's own API.
-- No analytics, no telemetry. The app talks only to the AI service you chose, and to GitHub in
-  Claude Code mode.
+- No analytics, no telemetry. The app talks only to the AI service you chose, to GitHub in
+  Claude Code mode, and to Hugging Face once if you download the natural reel voice (reading aloud then
+  happens on the phone).
 - Each service's own terms apply to what you send it.
 
 ## Build from source
