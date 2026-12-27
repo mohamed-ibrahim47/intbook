@@ -69,8 +69,8 @@ default branch, so a book is mapped only once):
    like `20261212T093000Z`. Each post:
    - `id`: `<conceptId>#<kind>#<batchId>` (`kind` = text, carousel, quiz, reel or history).
    - `conceptId`, `bookId`, `language` (from settings), `source` (`book` except history), `citations`
-     (`{"bookId","unit","quote"}`), `title`, `body`, plus `slides` / `scenes` / `quiz` / `links` /
-     `newer` as the kind needs, and `createdAt` (ISO-8601 UTC).
+     (`{"bookId","unit","quote"}`), `title`, `body`, plus `diagram` / `slides` / `scenes` / `quiz` /
+     `links` / `newer` as the kind needs, and `createdAt` (ISO-8601 UTC).
    - A quiz post carries its question in `quiz` and a short `title`; a reel carries `scenes`.
 
 ## Step 3: commit

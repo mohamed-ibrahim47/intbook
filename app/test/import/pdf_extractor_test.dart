@@ -92,6 +92,13 @@ void main() {
       expect([for (final u in c.units) u.label], ['p. 1', 'p. 2', 'p. 3']);
     });
 
+    test('a book name that says nothing gives way to the file name', () async {
+      for (final (stored, name) in [('DjVu Document', 'My File'), ('img_01', 'My File'), (null, 'My File'), ('Microsoft Word - Core J2EE Patterns.doc', 'Core J2EE Patterns'), ('OAuth 2', 'OAuth 2')]) {
+        final b = await extractPdf(FakePdfSource([page(900)], docTitle: stored), bookId: 'b', fallbackTitle: 'My_File');
+        expect(b.title, name);
+      }
+    });
+
     test('missing printed numbers are filled from neighbours (chapter openings have no footer)', () async {
       final b = await extractPdf(
           FakePdfSource(List.filled(6, page(900)), labels: [null, '12', '13', null, '15', null]),

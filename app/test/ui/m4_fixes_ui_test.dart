@@ -27,24 +27,17 @@ void main() {
           theme: intbookTheme(Brightness.dark),
           home: MediaQuery(data: MediaQueryData(textScaler: TextScaler.linear(scale), size: const Size(360, 780)), child: const FeedScreen())));
 
-  testWidgets('C1: an auto-seen card stays on screen, marked Seen', (t) async {
+  testWidgets('C1: an auto-seen card stays on screen', (t) async {
     final s = FakeAppState(services, feed: [item(1)]);
     await t.pumpWidget(app(s));
     await t.pump(const Duration(seconds: 4));
     expect(s.calls, contains('seen p1'));
     await t.pump(const Duration(seconds: 5));
     expect(find.text('Leaders take every write'), findsOneWidget);
-    expect(find.text('Seen'), findsOneWidget);
   });
 
-  testWidgets('C1: Got it dismisses; pulling down calls pull', (t) async {
-    final s = FakeAppState(services, feed: [item(1)]);
-    await t.pumpWidget(app(s));
-    await t.tap(find.text('Got it'));
-    await t.pump();
-    expect(s.calls, contains('dismiss p1'));
-    s.calls.clear();
-    await t.pumpWidget(app(FakeAppState(services, feed: [item(2)])..calls.clear()));
+  testWidgets('C1: pulling down calls pull', (t) async {
+    await t.pumpWidget(app(FakeAppState(services, feed: [item(2)])));
     final s2 = AppScope.of(t.element(find.byType(FeedScreen))) as FakeAppState;
     await t.fling(find.byType(Scrollable).first, const Offset(0, 400), 1000);
     await t.pumpAndSettle();

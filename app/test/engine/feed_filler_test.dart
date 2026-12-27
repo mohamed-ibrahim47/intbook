@@ -124,17 +124,17 @@ void main() {
     await readyBook('k', 6);
     final t = DateTime.utc(2026, 12, 12, 8);
     final first = FakeProvider({
-      'write_posts': [items([for (var i = 0; i < 4; i++) item('k:c$i', i)])]
-    }, quotaOnCall: 2, quotaResetsAt: t);
+      'write_posts': [items([item('k:c0', 0)]), items([item('k:c1', 1)])] // the two small first requests
+    }, quotaOnCall: 3, quotaResetsAt: t);
     final r = await filler(first, target: 6).fill();
     expect(r.waitingUntil, t);
-    expect(r.written, 4);
-    expect(await repo.countReady(const [PostKind.text]), 4);
+    expect(r.written, 2);
+    expect(await repo.countReady(const [PostKind.text]), 2);
 
-    final second = FakeProvider({'write_posts': [items([item('k:c4', 4), item('k:c5', 5)])]});
+    final second = FakeProvider({'write_posts': [items([for (var i = 2; i < 6; i++) item('k:c$i', i)])]});
     final r2 = await filler(second, target: 6).fill();
-    expect(second.requests.single.user, contains('- k:c4 |'));
-    expect(r2.written, 2);
+    expect(second.requests.single.user, contains('- k:c5 |'));
+    expect(r2.written, 4);
   });
 
   test('a concept linked to one already seen in another book becomes an adds job', () async {

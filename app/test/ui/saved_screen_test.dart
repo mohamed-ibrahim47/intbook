@@ -29,11 +29,12 @@ void main() {
 
   Widget app(AppState s) => AppScope(state: s, child: MaterialApp(theme: intbookTheme(Brightness.dark), home: const SavedScreen()));
 
-  testWidgets('lists saved posts, reels as a title card', (t) async {
+  testWidgets('lists saved posts, reels as a card that plays', (t) async {
     await t.pumpWidget(app(_SavedState(services, [item(1), item(2, kind: PostKind.reel)])));
     await t.pumpAndSettle();
     expect(find.text('Leaders take every write'), findsNWidgets(2));
-    expect(find.text('REEL'), findsOneWidget);
+    expect(find.textContaining('Reel · '), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

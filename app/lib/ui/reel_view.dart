@@ -5,7 +5,8 @@ import '../app/narrator.dart';
 import '../app/reel_player.dart';
 import 'app_scope.dart';
 import 'diagram_view.dart';
-import 'post_card.dart' show showFlagDialog;
+import 'flag_dialog.dart';
+import 'voice_settings.dart' show VoiceOffer;
 
 const reelAccent = Color(0xFFFFD166);
 
@@ -14,12 +15,18 @@ String mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLe
 /// One full-screen reel (design §5.4, mockup post-types.html C). Its [ReelPlayer] plays while
 /// [active] and pauses (voice stopped at once) when not; a different post disposes it.
 class ReelView extends StatefulWidget {
-  const ReelView({super.key, required this.item, required this.active, required this.narrator, required this.onGotIt});
+  const ReelView({super.key, required this.item, required this.active, required this.narrator, required this.onGotIt, this.upNext, this.onClose});
 
   final FeedItem item;
   final bool active;
   final Narrator narrator;
   final VoidCallback onGotIt;
+
+  /// Set when the reel was opened from a post: shows a close button.
+  final VoidCallback? onClose;
+
+  /// The first line of the reel after this one.
+  final ({String text, String language})? upNext;
 
   @override
   State<ReelView> createState() => _ReelViewState();
@@ -58,6 +65,7 @@ class _ReelViewState extends State<ReelView> {
         language: widget.item.post.language,
         narrator: widget.narrator,
         muted: _muted ?? false,
+        upNext: widget.upNext,
         onSeen: () => state.markSeen(id),
       )..addListener(_onTick);
       _player!.play();
@@ -142,10 +150,11 @@ class _ReelViewState extends State<ReelView> {
                   ),
                 ),
               ),
+            const VoiceOffer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
               child: Text(
-                '${(_muted ?? false) ? '🔇 muted' : '🔊 phone voice'} · 📖 ${widget.item.bookTitle}'
+                '${(_muted ?? false) ? '🔇 muted' : state.voice.active ? '🔊 natural voice' : '🔊 phone voice'} · 📖 ${widget.item.bookTitle}'
                 '${widget.item.pages.isEmpty ? '' : ', ${widget.item.pages}'} · ${mmss(player?.elapsed ?? Duration.zero)} / ${mmss(total)}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -153,11 +162,17 @@ class _ReelViewState extends State<ReelView> {
               ),
             ),
           ]),
+          if (widget.onClose != null)
+            Positioned(
+              right: 6,
+              top: 16,
+              child: IconButton(tooltip: 'Close', onPressed: widget.onClose, icon: const Icon(Icons.close, color: Colors.white, size: 26)),
+            ),
           Positioned(
             right: 6,
             bottom: 110,
             child: Column(children: [
-              _Side(icon: Icons.check, label: 'got it', tooltip: 'Got it', onTap: widget.onGotIt),
+              _Side(icon: widget.item.gotIt ? Icons.check_circle : Icons.check, label: 'got it', tooltip: 'Got it', onTap: widget.onGotIt),
               _Side(
                 icon: widget.item.saved ? Icons.bookmark : Icons.bookmark_border,
                 label: 'save',

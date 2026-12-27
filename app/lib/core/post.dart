@@ -6,7 +6,8 @@ import 'dart:convert';
 import 'feed_pack.dart';
 import 'text_unit.dart';
 
-enum PostKind { text, carousel, quiz, reel, history }
+/// [answer]: the book's answer to a question the reader asked (title = the question); only in its thread.
+enum PostKind { text, carousel, quiz, reel, history, answer }
 
 enum SourceLabel { book, web, general }
 
@@ -89,6 +90,16 @@ class Diagram with _JsonEquality {
 
 Diagram? _diagram(Object? v) => v is Map ? Diagram.fromJson(v) : null;
 
+/// A text post's one diagram, or null when the model's is unusable: a bad drawing must not cost the post.
+Diagram? postDiagram(Object? v) {
+  try {
+    final d = _diagram(v);
+    return d == null || d.nodes.length < 2 ? null : d;
+  } on FeedPackError {
+    return null;
+  }
+}
+
 class Slide with _JsonEquality {
   const Slide({required this.caption, this.diagram});
   final String caption;
@@ -162,9 +173,11 @@ class Post with _JsonEquality {
     required this.title,
     required this.body,
     this.slides = const [],
+    this.diagram,
     this.scenes = const [],
     this.quiz,
     this.adds = false,
+    this.angle,
     this.links = const [],
     this.newer,
     required this.createdAt,
@@ -182,11 +195,17 @@ class Post with _JsonEquality {
   /// Markdown with fenced code blocks (text and history posts; an intro line for the others).
   final String body;
   final List<Slide> slides;
+
+  /// Text posts: one drawing under the text.
+  final Diagram? diagram;
   final List<ReelScene> scenes;
   final Quiz? quiz;
 
   /// "You've seen this; here's what this book adds."
   final bool adds;
+
+  /// Follow-up posts: the angle this one takes on its concept ('example', 'pitfall', …); null for a lesson.
+  final String? angle;
 
   /// History posts: the web pages behind the answer (empty → 💭 general knowledge).
   final List<WebSource> links;
@@ -219,9 +238,11 @@ class Post with _JsonEquality {
       title: _str(j, 'title', or: ''),
       body: _str(j, 'body', or: ''),
       slides: slides,
+      diagram: postDiagram(j['diagram']),
       scenes: scenes,
       quiz: quiz,
       adds: j['adds'] == true,
+      angle: j['angle'] is String ? j['angle'] as String : null,
       links: [for (final l in _list(j['links'], 'links')) WebSource.fromJson(l)],
       newer: j['newer'] is Map ? NewerNote.fromJson(j['newer'] as Map) : null,
       createdAt: created.toUtc(),
@@ -240,9 +261,11 @@ class Post with _JsonEquality {
         'title': title,
         'body': body,
         if (slides.isNotEmpty) 'slides': [for (final s in slides) s.toJson()],
+        if (diagram != null) 'diagram': diagram!.toJson(),
         if (scenes.isNotEmpty) 'scenes': [for (final s in scenes) s.toJson()],
         if (quiz != null) 'quiz': quiz!.toJson(),
         if (adds) 'adds': true,
+        if (angle != null) 'angle': angle,
         if (links.isNotEmpty) 'links': [for (final l in links) l.toJson()],
         if (newer != null) 'newer': newer!.toJson(),
         'createdAt': createdAt.toUtc().toIso8601String(),

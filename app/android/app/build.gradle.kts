@@ -51,6 +51,14 @@ android {
     }
 }
 
+// Release APKs are built for arm64 phones only (--target-platform android-arm64), but plugins bring their
+// native libraries for every CPU (the voice engine alone about 30 MB each): leave the others out.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        for (abi in listOf("armeabi-v7a", "x86", "x86_64")) variant.packaging.jniLibs.excludes.add("lib/$abi/**")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

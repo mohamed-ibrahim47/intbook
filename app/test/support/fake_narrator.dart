@@ -10,6 +10,10 @@ class FakeNarrator implements Narrator {
   final said = <(String, String)>[];
   final pending = <Completer<bool>>[];
   int stops = 0;
+  final prepared = <String>[];
+
+  @override
+  void prepare(String text, String language) => prepared.add(text);
 
   @override
   Future<bool> speak(String text, String language) {

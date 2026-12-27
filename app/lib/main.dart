@@ -20,6 +20,7 @@ Future<void> main() async {
   runApp(IntBookApp(state));
   unawaited(scheduleRefill());
   await state.refresh();
+  unawaited(state.startVoice());
   unawaited(state.fill());
 }
 

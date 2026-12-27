@@ -31,10 +31,14 @@ class AppServices {
     this.providerOverride,
     this.httpClient,
     Directory? booksDir,
+    Directory? voiceDir,
+    Directory? speechCache,
     DateTime Function()? now,
     this.githubClientId = defaultGithubClientId,
     Future<Map<String, String>> Function()? loadTemplate,
   })  : booksDir = booksDir ?? Directory.systemTemp,
+        voiceDir = voiceDir ?? Directory(p.join(Directory.systemTemp.path, 'intbook-no-voice')),
+        speechCache = speechCache ?? Directory(p.join(Directory.systemTemp.path, 'intbook-no-speech')),
         now = now ?? DateTime.now,
         loadTemplate = loadTemplate ?? _bundledTemplate;
 
@@ -51,6 +55,9 @@ class AppServices {
 
   /// Where imported book files are kept.
   final Directory booksDir;
+
+  /// Where the downloaded reel voice lives, and the scenes it has read lately.
+  final Directory voiceDir, speechCache;
   final DateTime Function() now;
 
   /// The GitHub OAuth App's public client id; empty → Claude Code mode "Needs setup at release".
@@ -90,6 +97,8 @@ class AppServices {
       models: await ModelsConfig.load(rootBundle),
       keys: SecureKeyStore(),
       booksDir: books,
+      voiceDir: Directory(p.join((await getApplicationSupportDirectory()).path, 'voice')),
+      speechCache: Directory(p.join((await getTemporaryDirectory()).path, 'speech')),
     );
   }
 
@@ -138,8 +147,20 @@ class AppServices {
 
   BookImporter importer() => BookImporter(repo: repo, booksDir: booksDir);
 
-  Future<FeedFiller?> filler() async {
+  Future<FeedFiller?> filler({int target = 20, int reelTarget = 5, void Function()? onProgress, void Function(FillStage)? onStage}) async {
     final pr = await provider();
-    return pr == null ? null : FeedFiller(provider: pr, prompts: prompts, repo: repo);
+    if (pr == null) return null;
+    return FeedFiller(
+      provider: pr,
+      prompts: prompts,
+      repo: repo,
+      target: target,
+      reelTarget: reelTarget,
+      // Follow-ups triple the writing. They are free with Gemini; with a paid Claude key they would break
+      // the "≈ $X per book" the reader agreed to (core/cost.dart).
+      moreRounds: await providerName() == 'claude' ? 0 : 3,
+      onProgress: onProgress,
+      onStage: onStage,
+    );
   }
 }

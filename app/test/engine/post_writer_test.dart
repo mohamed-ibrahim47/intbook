@@ -177,12 +177,14 @@ void main() {
     expect(r.dropped, isEmpty);
   });
 
-  test('a reel asked for but missing fails the concept', () async {
+  test('a missing reel is asked for once more, then the lesson is kept without it', () async {
     final fake = FakeProvider({
       'write_posts': [answer([item('k:leader', 1, leaderQuote)]), answer([item('k:leader', 1, leaderQuote)])]
     });
     final r = await writer(fake).write([job('k:leader', reel: true)]);
-    expect(r.dropped, ['k:leader']);
+    expect(r.dropped, isEmpty);
+    expect([for (final p in r.posts) p.kind], [PostKind.text, PostKind.quiz]);
+    expect(fake.requests, hasLength(2));
   });
 
   test('a concept seen in another book gets an adds text post and no reel', () async {

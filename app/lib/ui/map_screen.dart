@@ -40,7 +40,7 @@ class _MapScreenState extends State<MapScreen> {
       ),
       body: model == null || model.nodes.isEmpty && state.mapBook == null
           ? ListView(children: const [
-              EmptyMessage(icon: Icons.hub_outlined, title: 'No map yet', text: 'Add a book in Library. Its concept map is built before any posts.'),
+              EmptyMessage(icon: Icons.hub_outlined, title: 'No map yet', text: 'Add a book in Library. Its concept map grows here as the book is read.'),
             ])
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(

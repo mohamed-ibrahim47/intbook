@@ -39,14 +39,16 @@ void main() {
     expect(s.checks.map((c) => (c.post.id, c.conceptName, c.pages)), [('k:leader#quiz', 'Leader', 'p. 112')]);
   });
 
-  test('a correct answer passes the concept; the card stays until Continue, then is gone for today', () async {
+  test('a correct answer passes the concept; the card stays, with its next date, until a pull', () async {
     final s = await seenYesterday();
     await s.answer('k:leader#quiz', 1);
     expect(await repo.passedConcepts(), {'k:leader'});
     expect(s.checks.single.answered, 1);
     await s.refresh();
     expect(s.checks.single.answered, 1);
-    await s.dismissCheck('k:leader#quiz');
+    expect(s.checks.single.readAt, DateTime.utc(2026, 12, 12, 9));
+    expect(s.checks.single.nextCheck, clock.add(const Duration(days: 3)));
+    await s.pull();
     expect(s.checks, isEmpty);
     await s.refresh();
     expect(s.checks, isEmpty);
@@ -56,7 +58,8 @@ void main() {
     final s = await seenYesterday();
     await s.answer('k:leader#quiz', 0);
     expect(await repo.passedConcepts(), isEmpty);
-    await s.dismissCheck('k:leader#quiz');
+    expect(s.checks.single.nextCheck, clock.add(const Duration(days: 1)));
+    await s.pull();
     clock = clock.add(const Duration(days: 1));
     await s.resumed();
     expect(s.checks, hasLength(1));
@@ -64,7 +67,7 @@ void main() {
 
   test('checks alone keep the feed from looking empty', () async {
     final s = await seenYesterday();
-    await s.dismiss(s.feed.isEmpty ? 'x' : s.feed.first.post.id);
+    await s.pull();
     expect(s.feed, isEmpty);
     expect(s.block, FeedBlock.none);
   });

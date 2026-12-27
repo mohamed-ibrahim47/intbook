@@ -2,9 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import 'app_scope.dart';
+import 'post_card.dart' show PostDirection;
+import 'post_parts.dart';
 
-/// A quick check (design §5.4): multiple choice on a concept seen days ago. After an answer it shows
-/// right/wrong and the explanation until Continue.
+/// "today", "yesterday", "3 days ago".
+String daysAgo(DateTime then, DateTime now) => switch (now.difference(then).inHours ~/ 24) {
+      <= 0 => 'today',
+      1 => 'yesterday',
+      final n => '$n days ago',
+    };
+
+/// "tomorrow", "in 7 days".
+String inDays(DateTime then, DateTime now) {
+  final n = (then.difference(now).inHours / 24).round();
+  return n <= 1 ? 'tomorrow' : 'in $n days';
+}
+
+/// A quick check (design §5.4), drawn like a poll: multiple choice on an idea read days ago. After an answer it
+/// shows right/wrong, the explanation, and when the idea is asked again.
 class QuizCard extends StatelessWidget {
   const QuizCard(this.item, {super.key});
 
@@ -15,61 +30,76 @@ class QuizCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final state = AppScope.of(context);
+    final now = state.services.now();
     final quiz = item.post.quiz!;
     final picked = item.answered;
     final correct = picked == quiz.answer;
-    const good = Color(0xFF2EB67D);
-    final bad = scheme.error;
-    final card = Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.primary.withValues(alpha: 0.6))),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('QUICK CHECK · ${item.conceptName.toUpperCase()}',
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall!.copyWith(color: scheme.primary, letterSpacing: 0.8)),
-          const SizedBox(height: 8),
-          Text(quiz.question, style: theme.textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          for (var i = 0; i < quiz.options.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  side: BorderSide(
-                      color: picked == null
-                          ? scheme.outlineVariant
-                          : i == quiz.answer
-                              ? good
-                              : i == picked
-                                  ? bad
-                                  : scheme.outlineVariant),
+    final next = item.nextCheck == null ? '' : ' ${correct ? 'Next check' : 'I will ask again'} ${inDays(item.nextCheck!, now)}.';
+    return PostDirection(
+      item.post,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PostHeader(item, note: item.readAt == null ? null : 'You read this ${daysAgo(item.readAt!, now)}'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(feedSide, 10, feedSide, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(quiz.question, style: theme.textTheme.titleMedium!.copyWith(fontSize: 19, height: 1.25, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            for (var i = 0; i < quiz.options.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _Option(
+                  text: quiz.options[i],
+                  right: picked != null && i == quiz.answer,
+                  wrong: picked == i && !correct,
+                  faded: picked != null && i != quiz.answer && i != picked,
+                  onTap: picked == null ? () => state.answer(item.post.id, i) : null,
                 ),
-                onPressed: picked == null ? () => state.answer(item.post.id, i) : null,
-                child: Row(children: [
-                  Expanded(child: Text(quiz.options[i], style: theme.textTheme.bodyLarge)),
-                  if (picked != null && i == quiz.answer) const Icon(Icons.check_circle, color: good, size: 20),
-                  if (picked != null && i == picked && !correct) Icon(Icons.cancel, color: bad, size: 20),
-                ]),
               ),
-            ),
-          if (picked != null) ...[
-            const SizedBox(height: 4),
-            Text(correct ? 'Correct' : 'Not quite',
-                style: theme.textTheme.titleSmall!.copyWith(color: correct ? good : bad, fontWeight: FontWeight.w700)),
-            if (quiz.explanation.isNotEmpty) ...[const SizedBox(height: 4), Text(quiz.explanation, style: theme.textTheme.bodyMedium)],
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(onPressed: () => state.dismissCheck(item.post.id), child: const Text('Continue')),
-            ),
-          ],
-          Text('📖 ${item.bookTitle}${item.pages.isEmpty ? '' : ', ${item.pages}'}',
-              style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
-        ]),
-      ),
+            if (picked != null) ...[
+              const SizedBox(height: 2),
+              Text('${correct ? 'Right.' : 'Not quite.'}$next',
+                  style: theme.textTheme.titleSmall!.copyWith(color: correct ? scheme.primary : scheme.error, fontWeight: FontWeight.w700)),
+              if (quiz.explanation.isNotEmpty) ...[const SizedBox(height: 4), Text(quiz.explanation, style: theme.textTheme.bodyMedium)],
+              if (item.readAt != null) // otherwise the header already says it
+                Text([item.conceptName, item.pages].where((s) => s.isNotEmpty).join(' · '), style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
+            ],
+          ]),
+        ),
+      ]),
     );
-    return Directionality(textDirection: item.post.language == 'ar' ? TextDirection.rtl : TextDirection.ltr, child: card);
+  }
+}
+
+class _Option extends StatelessWidget {
+  const _Option({required this.text, required this.right, required this.wrong, required this.faded, required this.onTap});
+  final String text;
+  final bool right, wrong, faded;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colour = right ? scheme.primary : (wrong ? scheme.error : scheme.outlineVariant);
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        alignment: AlignmentDirectional.centerStart,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        backgroundColor: right || wrong ? colour.withValues(alpha: 0.16) : null,
+        disabledBackgroundColor: right || wrong ? colour.withValues(alpha: 0.16) : null,
+        side: BorderSide(color: colour, width: right || wrong ? 1.5 : 1),
+      ),
+      onPressed: onTap,
+      child: Row(children: [
+        Expanded(
+          child: Text(text,
+              style: theme.textTheme.bodyLarge!.copyWith(
+                  color: faded ? scheme.onSurfaceVariant : scheme.onSurface, fontWeight: right ? FontWeight.w700 : FontWeight.w400)),
+        ),
+        if (right) Icon(Icons.check_circle, color: colour, size: 22),
+        if (wrong) Icon(Icons.cancel, color: colour, size: 22),
+      ]),
+    );
   }
 }

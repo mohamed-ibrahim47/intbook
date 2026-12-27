@@ -7,6 +7,7 @@ import 'package:html/parser.dart' as html;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../core/chapter_names.dart';
 import '../core/normalize.dart';
 import '../core/text_unit.dart';
 import 'extracted_book.dart';
@@ -74,7 +75,8 @@ ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) {
     final tocTitle = tocTitles[path];
     final sections = _sections(body, tocTitle);
     final firstHeading = sections.map((s) => s.heading).whereType<String>().firstOrNull;
-    final chapterTitle = tocTitle ?? sections.firstOrNull?.titleHeading ?? firstHeading ?? 'Chapter ${chapters.length + 1}';
+    final names = [?tocTitle, ?sections.firstOrNull?.titleHeading, ?firstHeading];
+    final chapterTitle = names.where((n) => !saysNothing(n)).firstOrNull ?? names.firstOrNull ?? 'Chapter ${chapters.length + 1}';
     final kept = sections.where((s) => s.text.isNotEmpty).toList();
     if (kept.isEmpty) continue;
     final index = chapters.length;

@@ -153,7 +153,7 @@ void main() {
     expect(s.calls, contains('flag r1 wrong diagram'));
     await t.tap(find.byTooltip('Got it'));
     await step(t, const Duration(seconds: 1));
-    expect(s.calls, contains('seen r1'));
+    expect(s.calls, contains('got r1 true'));
     expect(n.said.last.$1, 'r2 scene 1'); // Got it moves on to the next reel
     await end(t);
   });

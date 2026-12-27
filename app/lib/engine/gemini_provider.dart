@@ -32,6 +32,10 @@ class GeminiProvider implements AiProvider {
   final Duration maxRetryDelay;
   static const _maxRetries = 2;
 
+  /// The writer model was too slow or down: the cheap one does the rest of this provider's work (one fill),
+  /// so the reader pays for that wait once.
+  bool _writerDown = false;
+
   @override
   String get id => 'gemini';
 
@@ -43,16 +47,30 @@ class GeminiProvider implements AiProvider {
   Future<AiResponse> complete(AiRequest r) async {
     final purpose = r.task == 'map_chapter' ? Purpose.map : Purpose.posts;
     final preferred = models[r.tier]!;
-    var model = preferred;
-    if (!await quota.canSpend(model, purpose)) {
-      final cheap = models[ModelTier.cheap]!;
-      if (r.tier == ModelTier.writer && await quota.canSpend(cheap, purpose)) {
-        model = cheap;
-      } else {
-        throw QuotaExhausted(preferred, quota.nextReset());
-      }
+    final cheap = models[ModelTier.cheap]!;
+    // The writer model has few free requests a day and is often overloaded; the cheap one has its own
+    // quota and its own servers, so it takes over within the same request.
+    Future<bool> hasFallback(String model) async => model != cheap && await quota.canSpend(cheap, purpose);
+    if (_writerDown && await hasFallback(preferred)) return _send(r, cheap);
+    if (!await quota.canSpend(preferred, purpose)) {
+      if (await hasFallback(preferred)) return _send(r, cheap);
+      throw QuotaExhausted(preferred, quota.nextReset());
     }
+    try {
+      return await _send(r, preferred, patient: !await hasFallback(preferred));
+    } on QuotaExhausted {
+      if (!await hasFallback(preferred)) rethrow;
+    } on ProviderError catch (e) {
+      // No status and no timeout: the phone is offline or Google is unreachable, and the other model would fail too.
+      if (!e.transient || (e.status == null && e is! _TooSlow) || !await hasFallback(preferred)) rethrow;
+      _writerDown = true;
+    }
+    return _send(r, cheap);
+  }
 
+  /// One request to [model], retried through short outages. Not [patient]: another model is waiting to take
+  /// over, so one full [requestTimeout] is enough.
+  Future<AiResponse> _send(AiRequest r, String model, {bool patient = true}) async {
     // No Google Search grounding, even for history cards (r.webSearch): its terms allow grounded results
     // only shown with their Search Suggestions and never stored, and IntBook stores every card. History
     // cards are written from the model's knowledge and labelled general knowledge.
@@ -70,7 +88,13 @@ class GeminiProvider implements AiProvider {
           ]
         }
       ],
-      'generationConfig': {'responseMimeType': 'application/json', 'responseJsonSchema': r.schema},
+      'generationConfig': {
+        'responseMimeType': 'application/json',
+        'responseJsonSchema': r.schema,
+        // The writer model thinks at "medium" by default, which costs time the reader spends waiting. The
+        // posts only restate the pages sent along. (The cheap model already defaults to its lowest level.)
+        if (model != models[ModelTier.cheap]) 'thinkingConfig': {'thinkingLevel': 'low'},
+      },
     });
     final url = Uri.parse('$geminiBase/models/$model:generateContent');
 
@@ -79,8 +103,13 @@ class GeminiProvider implements AiProvider {
       try {
         res = await _client.post(url, headers: _headers, body: body).timeout(requestTimeout);
       } on TimeoutException {
-        throw ProviderError('Gemini did not answer within ${requestTimeout.inSeconds}s', transient: true);
+        if (patient && attempt < _maxRetries) continue; // it already waited [requestTimeout]
+        throw _TooSlow('Gemini did not answer within ${requestTimeout.inSeconds}s');
       } on Object catch (e) {
+        if (attempt < _maxRetries) {
+          await Future<void>.delayed(_capped(_backoff(attempt + 1)));
+          continue;
+        }
         throw ProviderError(_scrub('network error: $e'), transient: true);
       }
       if (res.statusCode == 200) return _parse(res.body, model);
@@ -154,6 +183,11 @@ class GeminiProvider implements AiProvider {
     if (res.statusCode == 400 || res.statusCode == 401 || res.statusCode == 403) return false;
     throw ProviderError(_scrub(_errorMessage(res)), status: res.statusCode);
   }
+}
+
+/// Connected, but no answer in time: another model may well be faster.
+class _TooSlow extends ProviderError {
+  _TooSlow(super.message) : super(transient: true);
 }
 
 class _QuotaInfo {

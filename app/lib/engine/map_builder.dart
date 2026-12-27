@@ -12,8 +12,12 @@ const mapTask = 'map_chapter';
 const maxPartChars = 60000;
 
 /// A chapter whose answer is refused or invalid on this many runs is skipped, so one bad chapter
-/// can't hold the whole book in "mapping" (posts wait for the map). Transient errors never count.
+/// can't hold the whole book in "mapping". Transient errors never count.
 const maxChapterFailures = 3;
+
+/// Slide decks list every slide in their outline, which makes hundreds of one-page chapters. In a book with
+/// more than [manyChapters], neighbours of at most [tinyChapter] units share a request of [groupUnits].
+const manyChapters = 60, tinyChapter = 3, groupUnits = 12;
 
 /// Chapters that teach nothing and would only add noise (an index lists every term): never sent.
 final _notContent = RegExp(
@@ -50,17 +54,20 @@ class MapBuilder {
       return _progress(bookId);
     }
     await repo.setBookStatus(bookId, 'mapping');
-    final ch = (await repo.chapters(bookId)).firstWhere((c) => c.index == chapter);
+    final all = await repo.chapters(bookId);
+    final ch = all.firstWhere((c) => c.index == chapter);
     if (_notContent.hasMatch(ch.title.trim())) {
       await repo.skipChapter(bookId, chapter);
       return _finish(bookId);
     }
-    final units = await repo.units(bookId, from: ch.firstUnit, to: ch.lastUnit);
+    final group = await _group(bookId, all, ch);
+    final span = Chapter(index: ch.index, title: ch.title, firstUnit: ch.firstUnit, lastUnit: group.last.lastUnit);
+    final units = await repo.units(bookId, from: span.firstUnit, to: span.lastUnit);
 
     final merged = <String, _Merged>{};
     try {
       for (final part in splitParts(units)) {
-        for (final c in await _mapPart(part, ch)) {
+        for (final c in await _mapPart(part, span)) {
           final key = conceptKey(c.name);
           if (key.isEmpty) continue;
           (merged[key] ??= _Merged(c.name, c.summary)).add(c);
@@ -70,13 +77,38 @@ class MapBuilder {
       return _progress(bookId, waitingUntil: e.resetsAt);
     } on ProviderError catch (e) {
       if (e.transient || e.account) rethrow; // not the chapter's fault
+      if (group.length > 1) {
+        // One of them is the bad one: count a run against each, so they are read one by one from here.
+        for (final c in group) {
+          await repo.recordChapterFailure(bookId, c.index);
+        }
+        rethrow;
+      }
       if (await repo.recordChapterFailure(bookId, chapter) < maxChapterFailures) rethrow;
       await repo.skipChapter(bookId, chapter);
       return _finish(bookId);
     }
 
-    await repo.saveChapterConcepts(bookId, chapter, [for (final m in merged.values) m.toRaw()]);
+    await repo.saveChapterConcepts(bookId, chapter, [for (final m in merged.values) m.toRaw()],
+        upTo: group.last.index);
     return _finish(bookId);
+  }
+
+  /// [first] and, in a book cut into very many tiny chapters, the tiny ones right after it.
+  Future<List<Chapter>> _group(String bookId, List<Chapter> all, Chapter first) async {
+    int size(Chapter c) => c.lastUnit - c.firstUnit + 1;
+    if (all.length <= manyChapters || size(first) > tinyChapter) return [first];
+    final open = await repo.freshChapters(bookId);
+    if (!open.contains(first.index)) return [first];
+    final group = [first];
+    var units = size(first);
+    for (final c in all.where((c) => c.index > first.index)) {
+      if (c.index != group.last.index + 1 || !open.contains(c.index) || size(c) > tinyChapter || units + size(c) > groupUnits) break;
+      if (_notContent.hasMatch(c.title.trim())) break;
+      group.add(c);
+      units += size(c);
+    }
+    return group;
   }
 
   Future<MapProgress> _finish(String bookId) async {
@@ -84,11 +116,13 @@ class MapBuilder {
     return _progress(bookId);
   }
 
-  /// Maps chapters until the book is done or the quota runs out.
-  Future<MapProgress> buildAll(String bookId) async {
+  /// Maps chapters until the book is done, the quota runs out, or [enough] says to stop for now.
+  /// [onChapter] runs after each one.
+  Future<MapProgress> buildAll(String bookId, {void Function()? onChapter, Future<bool> Function()? enough}) async {
     while (true) {
       final p = await buildNext(bookId);
-      if (p.done || p.waitingUntil != null) return p;
+      onChapter?.call();
+      if (p.done || p.waitingUntil != null || (enough != null && await enough())) return p;
     }
   }
 

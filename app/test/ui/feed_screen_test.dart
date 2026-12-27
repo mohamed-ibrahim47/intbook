@@ -68,7 +68,7 @@ void main() {
     });
     testWidgets('map building', (t) async {
       await t.pumpWidget(app(FakeAppState(services, books: [row('mapping')])));
-      expect(find.textContaining('Building the map of Kafka Guide (3 / 16 chapters)'), findsOneWidget);
+      expect(find.textContaining('Kafka Guide: 3 of 16 chapters read. Pull down to go on.'), findsOneWidget);
     });
     testWidgets('waiting for quota', (t) async {
       final s = FakeAppState(services, books: [row('ready')])..setLastFill(FillResult(waitingUntil: t0.add(const Duration(hours: 5))));
@@ -84,7 +84,8 @@ void main() {
   testWidgets('text and carousel cards show title, body, slides and the source line', (t) async {
     await t.pumpWidget(app(FakeAppState(services, feed: [item(1), item(2, kind: PostKind.carousel)])));
     expect(find.text('Leaders take every write'), findsOneWidget);
-    expect(find.textContaining('📖 Kafka: The Definitive Guide, p. 112–115'), findsWidgets);
+    expect(find.text('Kafka: The Definitive Guide'), findsWidgets);
+    expect(find.text('Leader replica · p. 112–115'), findsWidgets);
     await t.scrollUntilVisible(find.text('How replication flows'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('A producer sends a write to the leader.'), findsOneWidget);
     await t.ensureVisible(find.byType(PageView));
@@ -94,12 +95,18 @@ void main() {
     expect(find.text('Followers fetch the new entries.'), findsOneWidget);
   });
 
-  testWidgets('Got it dismisses the post', (t) async {
+  testWidgets('Got it marks the post, which stays; a second tap takes it back', (t) async {
     final s = FakeAppState(services, feed: [item(1)]);
     await t.pumpWidget(app(s));
     await t.tap(find.text('Got it'));
     await t.pump();
-    expect(s.calls, contains('dismiss p1'));
+    expect(s.calls, contains('got p1 true'));
+    expect(find.text('Leaders take every write'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await t.tap(find.text('Got it'));
+    await t.pump();
+    expect(s.calls, contains('got p1 false'));
+    await t.pump(const Duration(seconds: 4));
   });
 
   testWidgets('a post on screen for 3 s is marked seen once', (t) async {
@@ -127,6 +134,8 @@ void main() {
     await t.tap(find.byTooltip('Save'));
     await t.pump();
     expect(s.calls, contains('save p1'));
+    await t.tap(find.byTooltip('More options'));
+    await t.pumpAndSettle();
     await t.tap(find.text('This is wrong'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'wrong page');

@@ -1,3 +1,4 @@
+import '../core/chapter_names.dart';
 import '../core/text_unit.dart';
 import 'extracted_book.dart';
 import 'pdf_source.dart';
@@ -48,7 +49,7 @@ Future<ExtractedBook> extractPdf(PdfSource src, {required String bookId, require
   final title = (await src.title())?.trim();
   return ExtractedBook(
     bookId: bookId,
-    title: title == null || title.isEmpty ? fallbackTitle : title,
+    title: readable(title == null || saysNothing(title) ? fallbackTitle : title),
     format: 'pdf',
     units: units,
     chapters: chapters,

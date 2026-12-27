@@ -85,6 +85,12 @@ List<InlineSpan> inlineSpans(String text, TextStyle base, TextStyle code) {
   return spans;
 }
 
+/// [src] without its Markdown marks, for other apps.
+String plainText(String src) => [
+      for (final b in parseMarkdownLite(src))
+        if (b.kind == MdKind.code) b.text else '${b.kind == MdKind.bullet || b.kind == MdKind.numbered ? '• ' : ''}${TextSpan(children: inlineSpans(b.text, const TextStyle(), const TextStyle())).toPlainText()}'
+    ].join('\n\n');
+
 class MarkdownLite extends StatelessWidget {
   const MarkdownLite(this.text, {super.key, this.style});
 

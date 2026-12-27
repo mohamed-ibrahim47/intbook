@@ -87,16 +87,16 @@ void main() {
   });
 
   group('I-2: next is something the feed will teach', () {
-    MapModel build(ConceptMap map, {Set<String> dropped = const {}, Set<String> notReady = const {}}) => MapModel.build(
-        map: map, seen: const {}, passed: const {}, chapterOf: const {}, chapterTitles: const {}, dropped: dropped, notReadyBooks: notReady);
+    MapModel build(ConceptMap map, {Set<String> dropped = const {}, Set<String> paused = const {}}) => MapModel.build(
+        map: map, seen: const {}, passed: const {}, chapterOf: const {}, chapterTitles: const {}, dropped: dropped, pausedBooks: paused);
 
     test('a dropped concept is never next and does not block', () {
-      final m = build(kafkaAndDdia(), dropped: {'k:log'}, notReady: {'d'});
+      final m = build(kafkaAndDdia(), dropped: {'k:log'}, paused: {'d'});
       expect(m.nextId, 'k:leader');
     });
 
-    test('a book still mapping never holds next', () {
-      final m = build(kafkaAndDdia(), notReady: {'d'}); // d sorts first, so without the rule it would win
+    test('a paused book never holds next', () {
+      final m = build(kafkaAndDdia(), paused: {'d'}); // d sorts first, so without the rule it would win
       expect(m.nextId, 'k:log');
     });
   });

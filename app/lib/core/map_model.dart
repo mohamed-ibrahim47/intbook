@@ -1,3 +1,4 @@
+import 'chapter_names.dart';
 import 'concept_map.dart';
 import 'ordering.dart';
 
@@ -77,15 +78,14 @@ class MapModel {
     String? book,
     Set<String> pausedBooks = const {},
     Set<String> dropped = const {},
-    Set<String> notReadyBooks = const {},
   }) {
     final visible = [for (final c in map.concepts.values) if (book == null || c.bookId == book) c]
       ..sort((a, b) => a.bookId != b.bookId ? a.bookId.compareTo(b.bookId) : a.firstUnit.compareTo(b.firstUnit));
     final ids = {for (final c in visible) c.id};
     final otherBooks = {for (final c in map.concepts.values) if (book != null && c.bookId != book) c.bookId};
     // "Next" must be what the feed will teach: dropped concepts count as done (neither candidates nor
-    // blockers), and paused or still-mapping books never hold it. Paused books are still drawn.
-    final nextId = nextConcepts(map, {...seen, ...dropped}, count: 1, pausedBooks: {...otherBooks, ...pausedBooks, ...notReadyBooks})
+    // blockers), and paused books never hold it. Paused books are still drawn.
+    final nextId = nextConcepts(map, {...seen, ...dropped}, count: 1, pausedBooks: {...otherBooks, ...pausedBooks})
         .firstOrNull
         ?.id;
 
@@ -155,20 +155,20 @@ class MapModel {
         )
     ];
 
-    final topics = <(String, int), List<MapNode>>{};
-    for (final n in nodes) {
-      (topics[(n.bookId, chapterOf[n.id] ?? -1)] ??= []).add(n);
+    final nodeOf = {for (final n in nodes) n.id: n};
+    final byBook = <String, List<Concept>>{};
+    for (final c in visible) {
+      (byBook[c.bookId] ??= []).add(c);
     }
-    final keys = topics.keys.toList()
-      ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : (a.$2 == -1 ? 1 << 20 : a.$2).compareTo(b.$2 == -1 ? 1 << 20 : b.$2));
     final path = [
-      for (final k in keys)
-        PathTopic(
-          bookId: k.$1,
-          title: k.$2 == -1 ? 'Other' : chapterTitles['${k.$1}#${k.$2}'] ?? 'Chapter ${k.$2 + 1}',
-          steps: topics[k]!,
-          percent: topics[k]!.where((n) => n.state != ConceptState.notSeen).length / topics[k]!.length,
-        )
+      for (final MapEntry(key: bookId, value: concepts) in byBook.entries)
+        for (final p in partsOf(concepts, map: map, chapterOf: chapterOf, titleOf: (k) => chapterTitles['$bookId#$k']))
+          PathTopic(
+            bookId: bookId,
+            title: p.title,
+            steps: [for (final c in p.ideas) nodeOf[c.id]!],
+            percent: p.ideas.where((c) => stateOf(c.id) != ConceptState.notSeen).length / p.ideas.length,
+          )
     ];
     return MapModel(nodes: nodes, edges: edges, nextId: nextId, path: path, columns: col, rows: rows);
   }

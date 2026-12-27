@@ -9,6 +9,9 @@ import '../core/post.dart';
 import 'app_scope.dart';
 import 'diagram_view.dart';
 import 'markdown_lite.dart';
+import 'more_text.dart';
+import 'post_parts.dart';
+import 'post_style.dart';
 import 'shell.dart';
 
 /// Calls [onSeen] once, after the child has been at least 60 % on screen for [after] (design §5.5).
@@ -53,7 +56,9 @@ class _SeenTrackerState extends State<SeenTracker> with WidgetsBindingObserver {
   }
 
   void _changed(VisibilityInfo info) {
-    _visible = info.visibleFraction >= 0.6;
+    if (!mounted) return;
+    // A post taller than the screen is read once it fills most of it.
+    _visible = info.visibleFraction >= 0.6 || info.visibleBounds.height >= 0.6 * MediaQuery.sizeOf(context).height;
     _update();
   }
 
@@ -87,193 +92,106 @@ class _SeenTrackerState extends State<SeenTracker> with WidgetsBindingObserver {
 Future<bool> defaultOpenLink(Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
 Future<bool> Function(Uri) openLink = defaultOpenLink;
 
+/// One post in the feed: who posted, then its text, statement, slides or question (see [lookOf]), then what the
+/// reader can do with it.
 class PostCard extends StatelessWidget {
   const PostCard(this.item, {super.key});
 
   final FeedItem item;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final state = AppScope.of(context);
-    final p = item.post;
-    return Card(
-      child: Directionality(
-        // Arabic posts read right to left; MarkdownLite keeps code blocks left to right.
-        textDirection: p.language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-        child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+  Widget build(BuildContext context) => PostDirection(
+        item.post,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(
-              child: Text(item.conceptName.toUpperCase(),
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall!.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.8)),
-            ),
-            if (p.adds || p.kind == PostKind.history)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(border: Border.all(color: scheme.primary), borderRadius: BorderRadius.circular(20)),
-                child: Text(p.kind == PostKind.history ? 'HISTORY' : 'What this book adds',
-                    style: theme.textTheme.labelSmall!.copyWith(color: scheme.primary)),
-              ),
-          ]),
-          const SizedBox(height: 6),
-          Text(p.title, style: theme.textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
+          PostHeader(item),
           const SizedBox(height: 10),
-          if (p.body.isNotEmpty) MarkdownLite(p.body),
-          if (p.kind == PostKind.carousel) _Carousel(p.slides),
-          if (p.newer != null) _NewerNote(p.newer!),
-          const SizedBox(height: 4),
-          if (p.kind == PostKind.history) _HistorySources(p) else
-          Text('📖 ${item.bookTitle}${item.pages.isEmpty ? '' : ', ${item.pages}'}',
-              style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
-          // A Wrap, not a Row: with large text "This is wrong" moves to its own line instead of overflowing.
-          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              TextButton.icon(
-                onPressed: () => state.dismiss(p.id),
-                icon: const Icon(Icons.check, size: 18),
-                label: const Text('Got it'),
-              ),
-              if (item.seen)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text('Seen', style: theme.textTheme.labelSmall!.copyWith(color: scheme.onSurfaceVariant)),
-                ),
-              IconButton(
-                tooltip: 'Save',
-                onPressed: () => state.toggleSave(p.id),
-                icon: Icon(item.saved ? Icons.bookmark : Icons.bookmark_border, color: item.saved ? scheme.primary : null),
-              ),
-            ]),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
-              onPressed: () => _flag(context, p.id),
-              icon: const Icon(Icons.report_outlined, size: 18),
-              label: const Text('This is wrong'),
-            ),
-          ]),
+          PostBody(item),
+          PostActions(item),
+          ThreadLink(item),
         ]),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _flag(BuildContext context, String postId) => showFlagDialog(context, postId);
-}
-
-/// "⚠ This is wrong": asks what is wrong, then saves the note and rewrites the post (posts and reels).
-Future<void> showFlagDialog(BuildContext context, String postId) async {
-  final state = AppScope.of(context);
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final note = await showDialog<String>(context: context, builder: (_) => const _FlagDialog());
-  if (note == null || note.trim().isEmpty) return;
-  // A rewrite takes a few seconds: say so, then show how it went.
-  // Long enough to outlast the rewrite (often 10-30 s); hidden as soon as the result arrives.
-  if (state.hasProvider) messenger?.showSnackBar(const SnackBar(content: Text('Rewriting from the book…'), duration: Duration(minutes: 2)));
-  final result = await state.flag(postId, note.trim());
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(result)));
-}
-
-/// Owns its text controller, so it outlives the dialog's closing animation.
-class _FlagDialog extends StatefulWidget {
-  const _FlagDialog();
-
-  @override
-  State<_FlagDialog> createState() => _FlagDialogState();
-}
-
-class _FlagDialogState extends State<_FlagDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text("What's wrong?"),
-        content: TextField(
-          controller: _controller,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(hintText: 'For example: the quote is not on that page'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, _controller.text), child: const Text('Send')),
-        ],
       );
 }
 
-class _Carousel extends StatefulWidget {
-  const _Carousel(this.slides);
-  final List<Slide> slides;
+/// Arabic posts read right to left; MarkdownLite keeps code blocks left to right.
+class PostDirection extends StatelessWidget {
+  const PostDirection(this.post, {super.key, required this.child});
+  final Post post;
+  final Widget child;
 
   @override
-  State<_Carousel> createState() => _CarouselState();
+  Widget build(BuildContext context) =>
+      Directionality(textDirection: post.language == 'ar' ? TextDirection.rtl : TextDirection.ltr, child: child);
 }
 
-class _CarouselState extends State<_Carousel> {
-  final _controller = PageController();
-  int _page = 0;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+/// The post itself. [whole] shows all of the text (threads); the feed shows the start and "more".
+class PostBody extends StatelessWidget {
+  const PostBody(this.item, {super.key, this.whole = false});
+  final FeedItem item;
+  final bool whole;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Column(children: [
-      SizedBox(
-        height: 220 + MediaQuery.textScalerOf(context).scale(16) * 1.35 * 4 + 34,
-        child: PageView(
-          controller: _controller,
-          onPageChanged: (i) => setState(() => _page = i),
-          children: [
-            for (final s in widget.slides)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: scheme.outlineVariant)),
-                child: Column(children: [
-                  if (s.diagram != null) Expanded(child: DiagramView(s.diagram!, height: 200)) else const Spacer(),
-                  const SizedBox(height: 10),
-                  Text(s.caption, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge, maxLines: 4, overflow: TextOverflow.ellipsis),
-                  if (s.diagram == null) const Spacer(),
-                ]),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 8),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < widget.slides.length; i++)
-          Container(
-            width: i == _page ? 16 : 6,
-            height: 6,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(color: i == _page ? scheme.primary : scheme.outlineVariant, borderRadius: BorderRadius.circular(3)),
-          ),
-      ]),
-      const SizedBox(height: 8),
+    final p = item.post;
+    final look = lookOf(p);
+    final split = look == PostLook.question ? splitQuestion(p.body) : null;
+    Widget side(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: feedSide), child: child);
+    final title = Text(p.title, style: theme.textTheme.titleMedium!.copyWith(fontSize: 19, height: 1.25, fontWeight: FontWeight.w700));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (look == PostLook.statement)
+        DoubleTapGotIt(item, child: _Statement(item))
+      else
+        side(DoubleTapGotIt(item, child: Align(alignment: AlignmentDirectional.centerStart, child: title))),
+      if (split != null)
+        side(Padding(padding: const EdgeInsets.only(top: 6), child: QuestionFirst(id: p.id, question: split.question, answer: split.answer)))
+      else if (p.body.trim().isNotEmpty)
+        side(Padding(padding: EdgeInsets.only(top: look == PostLook.statement ? 12 : 6), child: whole ? MarkdownLite(p.body) : MoreText(p.body, id: p.id))),
+      if (p.slides.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        DoubleTapGotIt(item, child: SlideCards(p.slides, colour: cardColour(p))),
+      ],
+      if (p.diagram != null) ...[
+        const SizedBox(height: 12),
+        DoubleTapGotIt(item, child: ColourCard(colour: cardColour(p), padding: const EdgeInsets.all(12), child: DiagramView(p.diagram!, height: 190))),
+      ],
+      if (p.newer != null) side(_NewerNote(p.newer!)),
+      if (p.kind == PostKind.history) side(Padding(padding: const EdgeInsets.only(top: 8), child: HistorySources(p))),
     ]);
   }
 }
 
+/// The title in large type on its coloured card, with the double-tap hint until the reader has used it.
+class _Statement extends StatelessWidget {
+  const _Statement(this.item);
+  final FeedItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = !AppScope.of(context).knowsGotIt;
+    return ColourCard(
+      colour: cardColour(item.post),
+      minHeight: 190,
+      child: Builder(
+        builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(item.post.title, style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 27, height: 1.2, fontWeight: FontWeight.w800)),
+          if (hint)
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.touch_app_outlined, size: 18, color: Colors.white70),
+                const SizedBox(width: 6),
+                Flexible(child: Text('Double-tap = Got it', style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Colors.white70))),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// 🌐 web with each source as a link, or 💭 general knowledge when the answer had no web lookup.
-class _HistorySources extends StatelessWidget {
-  const _HistorySources(this.p);
+class HistorySources extends StatelessWidget {
+  const HistorySources(this.p, {super.key});
   final Post p;
 
   @override

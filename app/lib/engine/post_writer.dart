@@ -52,22 +52,23 @@ class PostWriter {
   final DateTime Function() _now;
 
   /// [save] false returns the posts without storing them (regeneration stores only the one it replaces).
-  Future<WriteResult> write(List<WriteJob> jobs, {bool save = true}) async {
+  /// [fast] uses the cheap model: it answers in seconds, for a reader who has nothing to read yet.
+  Future<WriteResult> write(List<WriteJob> jobs, {bool save = true, bool fast = false}) async {
     if (jobs.isEmpty) return const WriteResult(posts: [], dropped: []);
     final bookId = jobs.first.concept.bookId;
     if (jobs.any((j) => j.concept.bookId != bookId)) throw ArgumentError('all jobs of one write share a book');
 
-    final sent = await _unitsFor(jobs);
+    final sent = await unitsFor(repo, [for (final j in jobs) j.concept]);
     final language = await postLanguage(repo);
     final posts = <Post>[];
     var pending = jobs;
     for (var attempt = 0; attempt < 2 && pending.isNotEmpty; attempt++) {
-      final items = await completeParsed(provider, await _request(pending, sent, language, strict: attempt > 0), _parse);
+      final items = await completeParsed(provider, await _request(pending, sent, language, strict: attempt > 0, fast: fast), itemsByConcept);
       final failed = <WriteJob>[];
       final passed = <Post>[];
       for (final j in pending) {
         final item = items[j.concept.id];
-        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length + passed.length, language);
+        final made = item == null ? null : await _gate(j, item, sent[j.concept.id]!, posts.length + passed.length, language, reelOptional: attempt > 0);
         if (made == null) {
           failed.add(j);
         } else {
@@ -82,33 +83,7 @@ class PostWriter {
     return WriteResult(posts: posts, dropped: [for (final j in pending) j.concept.id]);
   }
 
-  /// Each concept gets an equal share of the message; its units go in order until the share is used
-  /// (always at least one). Returns the units actually sent, per concept.
-  Future<Map<String, List<TextUnit>>> _unitsFor(List<WriteJob> jobs) async {
-    final share = (maxWriteChars - 400 * jobs.length) ~/ jobs.length;
-    final out = <String, List<TextUnit>>{};
-    for (final j in jobs) {
-      final units = <TextUnit>[];
-      var size = 0;
-      for (final i in j.concept.units) {
-        final u = await repo.unit(j.concept.bookId, i);
-        if (u == null) continue;
-        final len = _block(u).length;
-        if (units.isNotEmpty && size + len > share) break;
-        if (units.isEmpty && len > share) {
-          final room = (share - (len - u.text.length)).clamp(0, u.text.length);
-          units.add(TextUnit(bookId: u.bookId, index: u.index, chapter: u.chapter, label: u.label, text: u.text.substring(0, room)));
-          break;
-        }
-        units.add(u);
-        size += len;
-      }
-      out[j.concept.id] = units;
-    }
-    return out;
-  }
-
-  Future<AiRequest> _request(List<WriteJob> jobs, Map<String, List<TextUnit>> sent, String language, {required bool strict}) async {
+  Future<AiRequest> _request(List<WriteJob> jobs, Map<String, List<TextUnit>> sent, String language, {required bool strict, bool fast = false}) async {
     final b = StringBuffer(languageLine(language))..write('CONCEPTS\n');
     for (final j in jobs) {
       final c = j.concept;
@@ -132,32 +107,17 @@ class PostWriter {
       b.writeln('\nIMPORTANT: ${strict ? 'the previous answer for these concepts failed the check. ' : ''}Copy every quote character '
           'for character from the units listed for its concept, and give that unit number.');
     }
-    final all = {for (final us in sent.values) for (final u in us) u.index: u}.values.toList()
-      ..sort((a, x) => a.index.compareTo(x.index));
-    b.writeln();
-    for (final u in all) {
-      b.writeln(_block(u));
-    }
-    return AiRequest(task: writeTask, system: prompts.system(writeTask), user: b.toString(), schema: prompts.schema(writeTask), tier: ModelTier.writer);
+    b
+      ..writeln()
+      ..write(unitBlocks(sent));
+    return AiRequest(task: writeTask, system: prompts.system(writeTask), user: b.toString(), schema: prompts.schema(writeTask), tier: fast ? ModelTier.cheap : ModelTier.writer);
   }
 
-  /// Builds the concept's posts, or null when any part fails the source-of-truth rules.
-  Future<List<Post>?> _gate(WriteJob j, Map item, List<TextUnit> sent, int order, String language) async {
+  /// Builds the concept's posts, or null when any part fails the source-of-truth rules. With [reelOptional]
+  /// (the second try) a bad reel is only left out: it must not cost the reader a good lesson.
+  Future<List<Post>?> _gate(WriteJob j, Map item, List<TextUnit> sent, int order, String language, {required bool reelOptional}) async {
     final c = j.concept;
-    final allowed = {for (final u in sent) u.index};
-    Future<List<Citation>?> cites(Object? raw) async {
-      if (raw is! List || raw.isEmpty) return null;
-      final out = <Citation>[];
-      for (final x in raw) {
-        if (x is! Map || x['unit'] is! int || x['quote'] is! String) return null;
-        final cite = Citation(bookId: c.bookId, unit: x['unit'] as int, quote: x['quote'] as String);
-        if (!allowed.contains(cite.unit)) return null;
-        final verdict = checkQuote(cite, await repo.unit(c.bookId, cite.unit), next: await repo.unit(c.bookId, cite.unit + 1));
-        if (verdict != QuoteVerdict.found) return null;
-        out.add(cite);
-      }
-      return out;
-    }
+    Future<List<Citation>?> cites(Object? raw) => checkedCitations(repo, c, sent, raw);
 
     try {
       final post = item['post'], quiz = item['quiz'], reel = item['reel'];
@@ -168,15 +128,22 @@ class PostWriter {
       final adds = j.seenElsewhere != null;
       final wantReel = j.reel && !adds;
       List<Citation>? reelCites;
+      var scenes = const <ReelScene>[];
       if (wantReel) {
-        if (reel is! Map) return null;
-        reelCites = await cites(reel['citations']);
-        if (reelCites == null) return null;
+        reelCites = reel is Map ? await cites(reel['citations']) : null;
+        if (reelCites != null) {
+          try {
+            scenes = [for (final s in ((reel as Map)['scenes'] is List ? reel['scenes'] as List : const [])) if (s is Map) ReelScene.fromJson(s)];
+          } on FeedPackError {
+            // left empty: no usable reel
+          }
+        }
+        if (scenes.isEmpty && !reelOptional) return null;
       }
 
       final base = _now().toUtc();
       var n = 0;
-      Post make(PostKind kind, List<Citation> cs, {String title = '', String body = '', List<Slide> slides = const [],
+      Post make(PostKind kind, List<Citation> cs, {String title = '', String body = '', List<Slide> slides = const [], Diagram? diagram,
           List<ReelScene> scenes = const [], Quiz? q}) {
         final at = base.add(Duration(microseconds: order * 10 + n++));
         return Post(
@@ -190,6 +157,7 @@ class PostWriter {
           title: title,
           body: body,
           slides: slides,
+          diagram: diagram,
           scenes: scenes,
           quiz: q,
           adds: adds && kind != PostKind.quiz,
@@ -203,14 +171,11 @@ class PostWriter {
         make(carousel ? PostKind.carousel : PostKind.text, postCites,
             title: '${post['title'] ?? c.name}',
             body: '${post['body'] ?? ''}',
-            slides: carousel ? slides : const []),
+            slides: carousel ? slides : const [],
+            diagram: carousel ? null : postDiagram(post['diagram'])),
         make(PostKind.quiz, quizCites, title: c.name, q: Quiz.fromJson(quiz)),
       ];
-      if (wantReel) {
-        final scenes = [for (final s in ((reel as Map)['scenes'] is List ? reel['scenes'] as List : const [])) if (s is Map) ReelScene.fromJson(s)];
-        if (scenes.isEmpty) return null;
-        out.add(make(PostKind.reel, reelCites!, title: '${reel['title'] ?? c.name}', scenes: scenes));
-      }
+      if (scenes.isNotEmpty) out.add(make(PostKind.reel, reelCites!, title: '${(reel as Map)['title'] ?? c.name}', scenes: scenes));
       return out;
     } on FeedPackError {
       return null;
@@ -218,10 +183,59 @@ class PostWriter {
   }
 }
 
-String _block(TextUnit u) => '<<unit ${u.index} | ${u.label}>>\n${u.text}\n';
+/// Each concept gets an equal share of the message; its units go in order until the share is used
+/// (always at least one). Returns the units actually sent, per concept.
+Future<Map<String, List<TextUnit>>> unitsFor(Repository repo, List<Concept> concepts) async {
+  final share = (maxWriteChars - 400 * concepts.length) ~/ concepts.length;
+  final out = <String, List<TextUnit>>{};
+  for (final c in concepts) {
+    final units = <TextUnit>[];
+    var size = 0;
+    for (final i in c.units) {
+      final u = await repo.unit(c.bookId, i);
+      if (u == null) continue;
+      final len = unitBlock(u).length;
+      if (units.isNotEmpty && size + len > share) break;
+      if (units.isEmpty && len > share) {
+        final room = (share - (len - u.text.length)).clamp(0, u.text.length);
+        units.add(TextUnit(bookId: u.bookId, index: u.index, chapter: u.chapter, label: u.label, text: u.text.substring(0, room)));
+        break;
+      }
+      units.add(u);
+      size += len;
+    }
+    out[c.id] = units;
+  }
+  return out;
+}
+
+/// The model's citations, or null unless every one quotes a unit sent for [c], word for word.
+Future<List<Citation>?> checkedCitations(Repository repo, Concept c, List<TextUnit> sent, Object? raw) async {
+  if (raw is! List || raw.isEmpty) return null;
+  final allowed = {for (final u in sent) u.index};
+  final out = <Citation>[];
+  for (final x in raw) {
+    if (x is! Map || x['unit'] is! int || x['quote'] is! String) return null;
+    final cite = Citation(bookId: c.bookId, unit: x['unit'] as int, quote: x['quote'] as String);
+    if (!allowed.contains(cite.unit)) return null;
+    final verdict = checkQuote(cite, await repo.unit(c.bookId, cite.unit), next: await repo.unit(c.bookId, cite.unit + 1));
+    if (verdict != QuoteVerdict.found) return null;
+    out.add(cite);
+  }
+  return out;
+}
+
+/// The book text of every unit sent, each once, in book order.
+String unitBlocks(Map<String, List<TextUnit>> sent) {
+  final all = {for (final us in sent.values) for (final u in us) u.index: u}.values.toList()
+    ..sort((a, x) => a.index.compareTo(x.index));
+  return [for (final u in all) '${unitBlock(u)}\n'].join();
+}
+
+String unitBlock(TextUnit u) => '<<unit ${u.index} | ${u.label}>>\n${u.text}\n';
 
 /// Items by concept id. Only the top-level shape is enforced here; each item is checked by the gate.
-Map<String, Map> _parse(String json) {
+Map<String, Map> itemsByConcept(String json) {
   final Object? root;
   try {
     root = jsonDecode(json);

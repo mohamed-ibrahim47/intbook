@@ -7,7 +7,7 @@ class Prompts {
   Prompts._(this._systems, this._schemas);
 
   /// Tasks whose prompt and schema ship with the app. Add a task here when its files land in engine/.
-  static const tasks = ['map_chapter', 'write_posts', 'match_books', 'write_history'];
+  static const tasks = ['map_chapter', 'write_posts', 'match_books', 'write_history', 'write_more', 'ask_book'];
 
   final Map<String, String> _systems;
   final Map<String, Map<String, Object?>> _schemas;
@@ -24,6 +24,8 @@ class Prompts {
 
   factory Prompts.fromStrings(Map<String, String> systems, Map<String, Map<String, Object?>> schemas) =>
       Prompts._(Map.of(systems), Map.of(schemas));
+
+  bool has(String task) => _systems.containsKey(task);
 
   String system(String task) => _systems[task] ?? (throw ArgumentError('no prompt for $task'));
 

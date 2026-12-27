@@ -45,6 +45,11 @@ void main() {
     expect([for (final c in b.chapters) (c.firstUnit, c.lastUnit)], [(0, 0), (1, 1)]);
   });
 
+  test('a contents entry that says nothing gives way to the heading on the page', () {
+    final b = extractEpub(buildEpub(title: 'T', chapters: [('img_01', '<h1>Scaling out</h1><p>a</p>'), ('img_02', '<p>b</p>')]), bookId: 'e');
+    expect([for (final c in b.chapters) c.title], ['Scaling out', 'img_02']);
+  });
+
   test('code blocks keep line breaks', () {
     final b = extractEpub(buildEpub(title: 'T', chapters: [('C', '<p>see:</p><pre>a\n  b</pre>')]), bookId: 'e');
     expect(b.units.single.text, contains('a\n  b'));

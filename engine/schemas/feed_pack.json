@@ -30,6 +30,7 @@
           },
           "title": { "type": "string" },
           "body": { "type": "string", "description": "markdown with fenced code blocks" },
+          "diagram": { "$ref": "#/$defs/diagram" },
           "slides": {
             "type": "array",
             "description": "carousel: 2 or more",

@@ -3,10 +3,14 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/chapter_names.dart';
 import '../core/concept_map.dart';
 import '../core/cost.dart';
 import '../core/map_model.dart';
+import '../core/ordering.dart';
 import '../core/post.dart';
+import '../core/topics.dart';
+import '../engine/asker.dart';
 import '../engine/feed_filler.dart';
 import '../engine/language.dart';
 import '../engine/provider.dart';
@@ -17,19 +21,41 @@ import 'fill_lease.dart';
 import '../sync/github.dart';
 import '../sync/github_config.dart';
 import 'library_archive.dart';
+import 'narrator.dart';
+import 'natural_voice.dart';
+import 'speech_maker.dart';
 import 'services.dart';
 
-/// A ready post plus what the card shows around it.
 /// Local time as HH:MM.
 String hhmm(DateTime t) {
   final l = t.toLocal();
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
+/// A ready post plus what the card shows around it.
 class FeedItem {
   const FeedItem(
-      {required this.post, required this.bookTitle, required this.conceptName, required this.pages, this.saved = false, this.seen = false, this.answered});
+      {required this.post,
+      required this.bookTitle,
+      required this.conceptName,
+      required this.pages,
+      this.saved = false,
+      this.seen = false,
+      this.gotIt = false,
+      this.others = 0,
+      this.answered,
+      this.readAt,
+      this.nextCheck});
   final bool seen;
+
+  /// The reader tapped "Got it".
+  final bool gotIt;
+
+  /// How many other posts this idea's thread holds.
+  final int others;
+
+  /// Quick checks: when the idea was read, and (once answered) when it is asked again; null = that was the last time.
+  final DateTime? readAt, nextCheck;
 
   /// Quick checks: the option the reader picked (null until answered).
   final int? answered;
@@ -41,6 +67,20 @@ class FeedItem {
   /// "p. 112–115", "p. 110" or an EPUB section label.
   final String pages;
   final bool saved;
+
+  FeedItem copyWith({Post? post, bool? saved, bool? seen, bool? gotIt, int? answered, DateTime? nextCheck}) => FeedItem(
+        post: post ?? this.post,
+        bookTitle: bookTitle,
+        conceptName: conceptName,
+        pages: pages,
+        saved: saved ?? this.saved,
+        seen: seen ?? this.seen,
+        gotIt: gotIt ?? this.gotIt,
+        others: others,
+        answered: answered ?? this.answered,
+        readAt: readAt,
+        nextCheck: nextCheck ?? this.nextCheck,
+      );
 }
 
 class BookRow {
@@ -69,6 +109,20 @@ class BookRow {
   final int units;
 }
 
+/// An idea found in a book that has no post yet: its name and the one-line summary from the map.
+class ComingUp {
+  const ComingUp({required this.id, required this.name, required this.summary, required this.source});
+  final String id;
+  final String name;
+  final String summary;
+
+  /// "Kafka Guide · p. 12".
+  final String source;
+}
+
+/// Ideas listed while there is no post at all, and below the last post.
+const comingUpAlone = 40, comingUpAfterPosts = 8;
+
 /// Why the feed is empty (each has its own message).
 enum FeedBlock { none, noProvider, noBooks, error, mapping, waiting }
 
@@ -81,27 +135,77 @@ class KeyResult {
   final String message;
 }
 
+/// Waits between automatic retries after a failed fill; the last one repeats.
+const retryDelays = [Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 2), Duration(minutes: 5), Duration(minutes: 15)];
+
+/// Failed tries in a row before waiting for the reader to come back instead (about two hours).
+const maxAutoRetries = 12;
+
+/// Fewer unread posts / reels than this and the app writes more, while the reader is still reading.
+const lowPosts = 15, lowReels = 4;
+
+/// Unread posts / reels kept ready, and the most kept for a reader who scrolls without stopping.
+const stockPosts = 20, stockReels = 5, maxStockPosts = 60, maxStockReels = 15;
+
 /// Design §5.8: dark by default; light swaps it; system follows the phone.
 enum ThemeChoice { system, dark, light }
 
 
 class AppState extends ChangeNotifier {
-  AppState(this.services);
+  AppState(this.services) {
+    voice.addListener(notifyListeners);
+  }
 
   final AppServices services;
+
+  /// The natural reel voice (a one-time download).
+  late final voice = NaturalVoice(repo: services.repo, dir: services.voiceDir, client: services.httpClient);
+  late final IsolateSpeechMaker _maker = IsolateSpeechMaker(model: services.voiceDir, cache: services.speechCache);
+  late final Narrator narrator = ReelNarrator(voice: voice, maker: _maker);
+
+  /// At start: the voice, and the first line of the first reel (loading the model takes seconds).
+  Future<void> startVoice() async {
+    await voice.load();
+    final first = reels.firstOrNull?.post;
+    if (first != null && first.scenes.isNotEmpty && !reelsMuted) narrator.prepare(first.scenes.first.narration, first.language);
+  }
+
+  /// Deletes the voice; the loaded copy goes first.
+  Future<void> removeVoice() {
+    _maker.close();
+    return voice.remove();
+  }
 
   List<FeedItem> feed = const [];
   List<BookRow> books = const [];
   List<FeedItem> reels = const [];
 
-  /// Quick checks due today, shown above the posts. An answered one stays (with its result) until
-  /// Continue.
+  /// What the next posts will be about, ready the moment a chapter is read (no AI request).
+  List<ComingUp> comingUp = const [];
+
+  /// Quick checks due today, spread through the feed. An answered one stays, like an answered poll, until
+  /// a pull.
   List<FeedItem> checks = const [];
   final _answers = <String, int>{};
+  final _nextChecks = <String, DateTime?>{};
 
-  /// New due checks join only at start, on a pull, or after Continue — never mid-scroll, where a
-  /// card inserted at the top would push the post being read down (M6 review I-3).
+  /// New due checks join at start, on a pull, after an answer and when the app comes back; the feed puts
+  /// them below what the reader has reached, so the post being read never moves (M6 review I-3).
   bool _loadChecks = true;
+
+  /// The circles above the feed: every active book's topics, whatever the Map tab is filtered to.
+  List<Topic> topics = const [];
+
+  /// Concept → how many posts its thread holds.
+  Map<String, int> threadSizes = const {};
+
+  /// Whether the reader has ever used "Got it" (the double-tap hint goes away then).
+  bool knowsGotIt = false;
+
+  Topic? topicOf(String conceptId) => topics.where((t) => t.ideas.any((i) => i.id == conceptId)).firstOrNull;
+
+  /// Questions go to the app's own AI service: not in Claude Code mode, which writes elsewhere.
+  bool get canAsk => hasProvider && !claudeCode;
   String? _mapKey;
 
   /// The Map tab's graph and learning path, for all books or [mapBook].
@@ -138,9 +242,49 @@ class AppState extends ChangeNotifier {
   /// Claude Code mode: the last sync, or what went wrong.
   String ccStatus = '';
   bool filling = false;
+
+  /// What the running fill is doing, and since when; null when none runs.
+  FillStage? stage;
+  DateTime? stageSince;
   FillResult? lastFill;
 
-  Future<void> refresh() async {
+  /// When the app tries again by itself (after a failure, or when the free quota resets); null = not planned.
+  DateTime? retryAt;
+  Timer? _retryTimer;
+  int _failures = 0;
+
+  /// A fill was asked for while one was running (a new book, a new key): run once more after it.
+  bool _again = false;
+  int _postTarget = stockPosts, _reelTarget = stockReels;
+  bool _disposed = false;
+
+  /// Posts that left the screen this session, so a refresh that started earlier can't bring them back.
+  final _gone = <String>{};
+  final _pageLabels = <String, String>{};
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _retryTimer?.cancel();
+    voice.dispose();
+    super.dispose();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  Future<void> _refreshes = Future.value();
+
+  /// Reloads everything on screen. One at a time, in order: a slow older reload never overwrites a newer one.
+  Future<void> refresh() {
+    final run = _refreshes.then((_) => _refresh());
+    _refreshes = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<void> _refresh() async {
     final repo = services.repo;
     provider = await services.providerName();
     claudeCode = provider == 'claude_code';
@@ -168,6 +312,10 @@ class AppState extends ChangeNotifier {
     final active = {for (final b in rows) if (!b.paused) b.id: b.title};
     final map = await repo.loadMap();
     final saved = await repo.savedPostIds();
+    final got = await repo.gotIds();
+    final read = await repo.seenTimes();
+    knowsGotIt = got.isNotEmpty;
+    threadSizes = await repo.threadSizes();
     Future<FeedItem> item(Post p, {bool seen = false}) async => FeedItem(
           post: p,
           bookTitle: active[p.bookId]!,
@@ -175,9 +323,12 @@ class AppState extends ChangeNotifier {
           pages: await _pages(p),
           saved: saved.contains(p.id),
           seen: seen,
+          gotIt: got.contains(p.id),
+          others: _others(p),
+          readAt: p.kind == PostKind.quiz ? read[p.conceptId] : null,
         );
     // Items already on screen keep their place, seen or not: a post never vanishes while it is
-    // being read (or a reel while it is watched). Seen ones leave on "Got it", a pull, or the next start.
+    // being read (or a reel while it is watched). Seen ones leave on a pull or the next start.
     Future<List<FeedItem>> merge(List<FeedItem> shownBefore, List<Post> ready) async {
       final status = await repo.postStatuses(shownBefore.map((f) => f.post.id));
       final items = <FeedItem>[];
@@ -192,7 +343,7 @@ class AppState extends ChangeNotifier {
       for (final p in ready) {
         if (active.containsKey(p.bookId) && !shown.contains(p.id)) items.add(await item(p));
       }
-      return items;
+      return [for (final i in items) if (!_gone.contains(i.post.id)) i];
     }
 
     historyMode = await repo.setting('history') == '1';
@@ -204,10 +355,11 @@ class AppState extends ChangeNotifier {
     reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
     reelsMuted = await repo.setting('reels.muted') == '1';
     await _rebuildMap(map: map, books: rows);
+    comingUp = claudeCode ? const [] : await _comingUp(map, active);
     final kept = [
       for (final c in checks)
         if (_answers.containsKey(c.post.id) && active.containsKey(c.post.bookId))
-          FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: _answers[c.post.id])
+          c.copyWith(answered: _answers[c.post.id], nextCheck: _nextChecks[c.post.id])
     ];
     final keptIds = {for (final c in kept) c.post.id};
     final waiting = [for (final c in checks) if (!keptIds.contains(c.post.id) && active.containsKey(c.post.bookId)) c];
@@ -225,13 +377,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Builds the Map tab's model only when something it shows changed (M6 review I-4).
+  Future<List<ComingUp>> _comingUp(ConceptMap map, Map<String, String> active) async {
+    final repo = services.repo;
+    final done = {...await repo.seenConcepts(), ...await repo.conceptsWithPosts(), ...await repo.droppedConcepts()};
+    final next = nextConcepts(map, done,
+        count: feed.isEmpty ? comingUpAlone : comingUpAfterPosts,
+        pausedBooks: {for (final c in map.concepts.values) if (!active.containsKey(c.bookId)) c.bookId});
+    return [
+      for (final c in next)
+        ComingUp(
+          id: c.id,
+          name: c.name,
+          summary: c.summary,
+          source: [
+            active[c.bookId]!,
+            if (c.units.isNotEmpty) _pageLabels[c.id] ??= place((await repo.unit(c.bookId, c.units.first))?.label ?? ''),
+          ].where((s) => s.isNotEmpty).join(' · '),
+        )
+    ];
+  }
+
+  int _others(Post p) => ((threadSizes[p.conceptId] ?? 1) - 1).clamp(0, 999);
+
+  /// Builds the Map tab's model and the topics only when something they show changed (M6 review I-4).
   Future<void> _rebuildMap({ConceptMap? map, List<({String id, String title, String status, bool paused})>? books}) async {
     final repo = services.repo;
     map ??= await repo.loadMap();
     books ??= await repo.books();
     if (map.concepts.isEmpty) {
       mapModel = null;
+      topics = const [];
       _mapKey = null;
       return;
     }
@@ -239,33 +414,42 @@ class AppState extends ChangeNotifier {
     final passed = await repo.passedConcepts();
     final dropped = await repo.droppedConcepts();
     final paused = {for (final b in books) if (b.paused) b.id};
-    final notReady = {for (final b in books) if (b.status != 'ready') b.id};
     final book = books.any((b) => b.id == mapBook) ? mapBook : null;
     final edges = map.prereqs.values.fold(0, (a, s) => a + s.length);
     final links = map.links.values.fold(0, (a, s) => a + s.length);
-    final key = [map.concepts.length, edges, links, seen.length, passed.length, dropped.length, book, paused.toList()..sort(), notReady.toList()..sort()]
+    final key = [map.concepts.length, edges, links, seen.length, passed.length, dropped.length, book, paused.toList()..sort()]
         .join('|');
     if (key == _mapKey && mapModel != null) return;
     _mapKey = key;
+    final chapterOf = await repo.conceptChapters(), chapterTitles = await repo.chapterTitles();
+    topics = buildTopics(
+      map: map,
+      seen: seen,
+      passed: passed,
+      chapterOf: chapterOf,
+      chapterTitles: chapterTitles,
+      bookTitles: {for (final b in books) if (!b.paused) b.id: b.title},
+    );
     mapModel = MapModel.build(
       map: map,
       seen: seen,
       passed: passed,
-      chapterOf: await repo.conceptChapters(),
-      chapterTitles: await repo.chapterTitles(),
+      chapterOf: chapterOf,
+      chapterTitles: chapterTitles,
       book: book,
       pausedBooks: paused,
       dropped: dropped,
-      notReadyBooks: notReady,
     );
   }
 
-  Future<String> _pages(Post p) async {
+  Future<String> _pages(Post p) async => _pageLabels[p.id] ??= await _pageLabel(p);
+
+  Future<String> _pageLabel(Post p) async {
     final units = {for (final c in p.citations) c.unit}.toList()..sort();
     if (units.isEmpty) return '';
     final first = (await services.repo.unit(p.bookId, units.first))?.label ?? '';
     final last = (await services.repo.unit(p.bookId, units.last))?.label ?? '';
-    if (first == last || !first.startsWith('p. ') || !last.startsWith('p. ')) return first;
+    if (first == last || !first.startsWith('p. ') || !last.startsWith('p. ')) return place(first);
     return '$first–${last.substring(3)}';
   }
 
@@ -317,23 +501,36 @@ class AppState extends ChangeNotifier {
 
   /// Writes ahead (maps first), then reloads. Safe to call often: overlapping calls are ignored,
   /// in this isolate by [filling] (set before the first await) and across isolates by [FillLease].
-  /// Never throws: a failure becomes [lastFill]'s errors and the feed's error message.
+  /// Never throws: a failure becomes [lastFill]'s errors and the feed's error message, and the app tries
+  /// again by itself (see [_planNext]).
   Future<void> fill() async {
-    if (filling) return;
+    if (_disposed) return;
+    if (filling) {
+      _again = true;
+      return;
+    }
     filling = true;
+    _again = false;
+    _retryTimer?.cancel();
+    retryAt = null;
+    final before = lastFill;
+    var busy = false;
     notifyListeners();
     try {
       if (claudeCode || await services.providerName() == 'claude_code') {
         await _sync();
         return;
       }
-      final filler = await services.filler();
+      final filler = await services.filler(target: _postTarget, reelTarget: _reelTarget, onProgress: _showProgress, onStage: _showStage);
       if (filler == null) {
         hasProvider = false;
         return;
       }
       final lease = FillLease(services.repo);
-      if (!await lease.acquire('ui', services.now())) return; // the background job is filling
+      if (!await lease.acquire('ui', services.now())) {
+        busy = true; // the background job is filling
+        return;
+      }
       try {
         lastFill = await filler.fill();
       } finally {
@@ -343,12 +540,97 @@ class AppState extends ChangeNotifier {
       lastFill = FillResult(errors: ['Unexpected error (${e.runtimeType})']);
     } finally {
       filling = false;
+      stage = null;
+      stageSince = null;
+      _postTarget = stockPosts;
+      _reelTarget = stockReels;
+      _planNext(ran: !identical(before, lastFill), busy: busy);
       try {
         await refresh();
       } on Object {
         notifyListeners();
       }
+      _carryOn();
     }
+  }
+
+  /// After a fill: sets the timer for the next automatic one, when something is worth waiting for.
+  void _planNext({required bool ran, required bool busy}) {
+    if (_disposed) return;
+    final last = lastFill;
+    if (busy) return _retryIn(const Duration(minutes: 1));
+    if (!ran || last == null) return;
+    if (last.written > 0 || !last.retryable) _failures = 0;
+    if (last.retryable) {
+      if (_failures >= maxAutoRetries) return;
+      final i = _failures++;
+      return _retryIn(retryDelays[i < retryDelays.length ? i : retryDelays.length - 1]);
+    }
+    final reset = last.waitingUntil;
+    if (reset != null && reset.isAfter(services.now())) _retryIn(reset.difference(services.now()) + const Duration(minutes: 1));
+  }
+
+  void _retryIn(Duration d) {
+    retryAt = services.now().add(d);
+    _retryTimer = Timer(d, () => unawaited(fill()));
+  }
+
+  /// Another fill at once when one was asked for meanwhile, or when this one wrote something and the
+  /// stock is still low.
+  void _carryOn() {
+    if (_disposed || filling || claudeCode || !hasProvider) return;
+    final last = lastFill;
+    if (last == null || last.keyRejected || last.billing || last.retryable) return;
+    if (_again || (last.written + last.reels > 0 && last.waitingUntil == null && !last.exhausted && _low)) unawaited(fill());
+  }
+
+  void _showStage(FillStage s) {
+    stage = s;
+    stageSince = services.now();
+    notifyListeners();
+  }
+
+  bool _progressQueued = false;
+
+  /// Shows what a running fill has stored so far.
+  void _showProgress() {
+    if (_progressQueued) return;
+    _progressQueued = true;
+    unawaited(Future(() {
+      _progressQueued = false;
+      return refresh();
+    }).catchError((Object _) {}));
+  }
+
+  int _unread(List<FeedItem> items) => items.where((f) => !f.seen).length;
+  bool get _low => _unread(feed) < lowPosts || _unread(reels) < lowReels;
+
+  /// Whether writing more now could help: not while a retry is waiting for a server that just failed, not
+  /// with a refused key, not when the books have nothing left.
+  bool get _canWriteMore {
+    if (_disposed || filling || claudeCode || !hasProvider) return false;
+    final last = lastFill;
+    if (last == null) return true;
+    if (last.keyRejected || last.billing || last.exhausted) return false;
+    return retryAt == null || last.written > 0;
+  }
+
+  void _topUp() {
+    if (_canWriteMore && _low) unawaited(fill());
+  }
+
+  /// The reader is close to the last post (or reel). Skimmed posts don't count as read, so the usual
+  /// stock can look full: write further ahead.
+  void nearEnd({bool reels = false}) {
+    if (!_canWriteMore) return;
+    final unread = _unread(reels ? this.reels : feed);
+    if (unread >= (reels ? maxStockReels : maxStockPosts)) return;
+    if (reels) {
+      _reelTarget = (unread + stockReels).clamp(stockReels, maxStockReels);
+    } else {
+      _postTarget = (unread + stockPosts).clamp(stockPosts, maxStockPosts);
+    }
+    unawaited(fill());
   }
 
   /// Claude Code mode's fill: push the book text and state, pull what Claude Code wrote.
@@ -445,8 +727,9 @@ class AppState extends ChangeNotifier {
     if (last.billing) return 'Your Anthropic credit balance is too low. Add credit in the Claude Console.';
     if (last.keyRejected) return '${provider == 'claude' ? 'Claude' : 'Gemini'} refused the API key. Check it in Library › Settings.';
     if (last.errors.isEmpty) return '';
-    final first = last.errors.first;
-    return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. Pull down to try again.';
+    final first = last.errors.first.replaceFirst(RegExp(r'ProviderError\([^)]*\): '), '');
+    final next = retryAt == null ? 'Pull down to try again.' : 'Next try at ${hhmm(retryAt!)}.';
+    return 'The last update failed: ${first.length > 140 ? '${first.substring(0, 140)}…' : first}. $next';
   }
 
   /// Imports a book and starts building its map. Returns a message for the reader on failure.
@@ -463,23 +746,38 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  /// "Got it": seen, and off the screen.
-  Future<void> dismiss(String postId) async {
-    await services.repo.markPostSeen(postId, at: services.now());
-    feed = [for (final f in feed) if (f.post.id != postId) f];
+  /// "Got it": seen, and marked like a liked post, which stays where it is. [on] false takes the mark back.
+  Future<void> setGotIt(String postId, bool on) async {
+    // Shown at once: a tap that waits for the database feels broken.
+    List<FeedItem> mark(List<FeedItem> list) => [for (final f in list) f.post.id == postId ? f.copyWith(gotIt: on, seen: on ? true : null) : f];
+    feed = mark(feed);
+    reels = mark(reels);
+    notifyListeners();
+    await services.repo.setGotIt(postId, on);
+    if (on) await services.repo.markPostSeen(postId, at: services.now());
     await refresh();
+    if (on) _topUp();
   }
 
-  /// Pull to refresh: seen posts leave, then write ahead.
+  /// Pull to refresh: seen posts and answered checks leave, and what is ready joins. Writing ahead goes on
+  /// behind it, since it can take many minutes; only a sync with Claude Code, which is short and is what the
+  /// reader pulled for, is waited for.
   Future<void> pull() async {
+    _gone.addAll([for (final f in feed) if (f.seen) f.post.id]);
     feed = [for (final f in feed) if (!f.seen) f];
+    checks = [for (final c in checks) if (c.answered == null) c];
+    _answers.clear();
+    _nextChecks.clear();
     _loadChecks = true;
-    await fill();
+    final writing = fill();
+    if (claudeCode) await writing;
+    await refresh();
   }
 
   Future<void> markSeen(String postId) async {
     await services.repo.markPostSeen(postId, at: services.now());
     await refresh();
+    _topUp();
   }
 
   Future<void> toggleSave(String postId) async {
@@ -489,12 +787,18 @@ class AppState extends ChangeNotifier {
 
   /// The Saved list (paused books included: a bookmark is the reader's own).
   Future<List<FeedItem>> savedItems() async {
+    return _items(await services.repo.savedPosts());
+  }
+
+  /// Everything written about one idea, its lesson first.
+  Future<List<FeedItem>> thread(String conceptId) async => _items(await services.repo.threadPosts(conceptId));
+
+  Future<List<FeedItem>> _items(List<Post> posts) async {
     final repo = services.repo;
     final titles = {for (final b in await repo.books()) b.id: b.title};
     final map = await repo.loadMap();
-    final statuses = <String, String>{};
-    final posts = await repo.savedPosts();
-    statuses.addAll(await repo.postStatuses(posts.map((p) => p.id)));
+    final statuses = await repo.postStatuses(posts.map((p) => p.id));
+    final saved = await repo.savedPostIds(), got = await repo.gotIds();
     return [
       for (final p in posts)
         if (titles.containsKey(p.bookId))
@@ -503,10 +807,35 @@ class AppState extends ChangeNotifier {
             bookTitle: titles[p.bookId]!,
             conceptName: map.concepts[p.conceptId]?.name ?? '',
             pages: await _pages(p),
-            saved: true,
+            saved: saved.contains(p.id),
             seen: statuses[p.id] == 'seen',
+            gotIt: got.contains(p.id),
+            others: _others(p),
           )
     ];
+  }
+
+  /// Puts a reel that is not in the Reels tab (an old one, from Saved or a thread) in its list, so it can play.
+  void showReel(FeedItem item) {
+    if (reels.any((r) => r.post.id == item.post.id)) return;
+    reels = [...reels, item];
+    notifyListeners();
+  }
+
+  /// Asks the book a question about one of its ideas (one AI request). The answer joins the idea's thread.
+  Future<AskResult> ask(String conceptId, String question) async {
+    final provider = await services.provider();
+    final concept = (await services.repo.loadMap()).concepts[conceptId];
+    if (provider == null || concept == null) return const AskResult(message: 'Set up an AI key in Library › Settings first.');
+    final r = await Asker(provider: provider, prompts: services.prompts, repo: services.repo, now: services.now).ask(concept, question);
+    await refresh();
+    return r;
+  }
+
+  /// Takes an answer out of its thread.
+  Future<void> removeAnswer(String postId) async {
+    await services.repo.dropPost(postId);
+    await refresh();
   }
 
   /// "⚠ This is wrong": saves the note and, with an AI service, rewrites the post from its pages.
@@ -536,7 +865,7 @@ class AppState extends ChangeNotifier {
     if (made != null) {
       List<FeedItem> swap(List<FeedItem> list) => [
             for (final f in list)
-              f.post.id == postId ? FeedItem(post: made, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved) : f
+              f.post.id == postId ? f.copyWith(post: made, seen: false, gotIt: false) : f
           ];
       feed = swap(feed);
       reels = swap(reels);
@@ -554,25 +883,27 @@ class AppState extends ChangeNotifier {
     _answers[postId] = option;
     checks = [
       for (final x in checks)
-        x.post.id == postId ? FeedItem(post: x.post, bookTitle: x.bookTitle, conceptName: x.conceptName, pages: x.pages, answered: option) : x
+        x.post.id == postId ? x.copyWith(answered: option) : x
     ];
     notifyListeners();
-    await services.repo.recordAnswer(c.post.conceptId, option == c.post.quiz!.answer, services.now());
-    await refresh();
-  }
-
-  /// "Continue" after a check.
-  Future<void> dismissCheck(String postId) async {
-    _answers.remove(postId);
-    _loadChecks = true;
-    checks = [for (final c in checks) if (c.post.id != postId) c];
+    _nextChecks[postId] = await services.repo.recordAnswer(c.post.conceptId, option == c.post.quiz!.answer, services.now());
+    _loadChecks = true; // the next one due may join
     await refresh();
   }
 
   /// The app came back to the foreground: a natural break, so newly due checks may join.
-  Future<void> resumed() {
+  /// Timers sleep with the phone, so a retry that is due (or was waiting for a server) runs now.
+  Future<void> resumed() async {
     _loadChecks = true;
-    return refresh();
+    await refresh();
+    if (claudeCode || !hasProvider) return;
+    final due = retryAt != null && !retryAt!.isAfter(services.now());
+    if (due || (lastFill?.retryable ?? false)) {
+      _failures = 0;
+      unawaited(fill());
+    } else {
+      _topUp();
+    }
   }
 
   /// Re-filters the map only (no feed reload).
@@ -636,6 +967,9 @@ class AppState extends ChangeNotifier {
     reels = [];
     checks = [];
     _answers.clear();
+    _nextChecks.clear();
+    _gone.clear();
+    _pageLabels.clear();
     _loadChecks = true;
     _mapKey = null;
     mapBook = null;
@@ -678,5 +1012,6 @@ class AppState extends ChangeNotifier {
   Future<void> setPaused(String bookId, bool paused) async {
     await services.repo.setPaused(bookId, paused);
     await refresh();
+    if (!paused && hasProvider && !claudeCode) unawaited(fill());
   }
 }

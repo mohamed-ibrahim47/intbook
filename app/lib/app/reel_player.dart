@@ -29,6 +29,7 @@ class ReelPlayer extends ChangeNotifier {
     required this.narrator,
     required this.onSeen,
     this._muted = false,
+    this.upNext,
     this.tick = const Duration(milliseconds: 100),
   })  : _times = [for (final s in scenes) readingTime(s.narration)],
         finished = scenes.isEmpty;
@@ -37,6 +38,9 @@ class ReelPlayer extends ChangeNotifier {
   final String language;
   final Narrator narrator;
   final VoidCallback onSeen;
+
+  /// The next reel's first line, prepared along with this reel so a swipe is not met by silence.
+  final ({String text, String language})? upNext;
   bool _muted;
   bool get muted => _muted;
   final Duration tick;
@@ -94,6 +98,9 @@ class ReelPlayer extends ChangeNotifier {
     if (_muted) return;
     _speechLimit = Timer(speechLimit(_times[scene]), () => _speechDone(run));
     narrator.speak(scenes[scene].narration, language).then((_) => _speechDone(run), onError: (Object _) => _speechDone(run));
+    if (scene + 1 < scenes.length) narrator.prepare(scenes[scene + 1].narration, language);
+    final next = upNext;
+    if (next != null) narrator.prepare(next.text, next.language);
   }
 
   void _speechDone(int run) {

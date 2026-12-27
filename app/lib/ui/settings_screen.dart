@@ -9,6 +9,7 @@ import '../app/app_state.dart';
 import 'app_scope.dart';
 import 'github_setup.dart';
 import 'key_setup.dart';
+import 'voice_settings.dart';
 
 /// Saves the archive where the reader picks (system "save as"). Replaced in tests.
 Future<Uri?> defaultSaveArchiveFile(String name, Uint8List bytes) => FilePicker.saveFile(fileName: name, bytes: bytes);
@@ -174,6 +175,8 @@ class SettingsScreen extends StatelessWidget {
             ),
           ]),
         ),
+        header('Reel voice'),
+        const Card(child: VoiceSettings()),
         header('Appearance'),
         Card(
           child: Padding(

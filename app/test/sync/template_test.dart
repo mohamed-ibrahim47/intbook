@@ -108,6 +108,7 @@ void main() {
     expect(shapeErrors(schema, file), isEmpty);
     expect(shapeErrors(schema, {'schemaVersion': 1, 'batchId': 'x', 'posts': [{'kind': 'meme'}]}), isNotEmpty);
     final kinds = (((schema as Map)['properties'] as Map)['posts'] as Map)['items']['properties']['kind']['enum'] as List;
-    expect(kinds, PostKind.values.map((k) => k.name).toList());
+    // Answers to the reader's questions are made in the app and never travel in a pack.
+    expect(kinds, [for (final k in PostKind.values) if (k != PostKind.answer) k.name]);
   });
 }

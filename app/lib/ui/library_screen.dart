@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import 'app_scope.dart';
+import 'fill_status.dart';
 import 'settings_screen.dart';
 
 Future<String?> pickBookFile() async {
@@ -62,6 +63,7 @@ class LibraryScreen extends StatelessWidget {
               onChanged: state.setHistoryMode,
             ),
           ),
+          if (state.filling && !state.claudeCode) ...[const SizedBox(height: 10), FillStatus(calm: state.feed.any((f) => !f.seen))],
           const SizedBox(height: 12),
           if (state.books.isEmpty)
             Padding(

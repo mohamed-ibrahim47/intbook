@@ -1,7 +1,10 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:sqflite/sqflite.dart';
 
+import '../core/chapter_names.dart';
 import '../core/concept_map.dart';
-import 'dart:convert';
 
 import '../core/leitner.dart';
 import '../core/normalize.dart';
@@ -69,7 +72,7 @@ class Repository {
     final rows = await db.query('books', orderBy: 'added_at, id');
     return [
       for (final r in rows)
-        (id: r['id'] as String, title: r['title'] as String, status: r['status'] as String, paused: r['paused'] == 1)
+        (id: r['id'] as String, title: readable(r['title'] as String), status: r['status'] as String, paused: r['paused'] == 1)
     ];
   }
 
@@ -130,6 +133,13 @@ class Repository {
     return rows.single['i'] as int?;
   }
 
+  /// Chapters not mapped yet whose map request never failed.
+  Future<Set<int>> freshChapters(String bookId) async => {
+        for (final r in await db.query('chapters',
+            columns: ['idx'], where: 'book_id = ? AND mapped = 0 AND failures = 0', whereArgs: [bookId]))
+          r['idx'] as int
+      };
+
   /// Marks a chapter done with no concepts (not teaching content, or its answer keeps failing).
   Future<void> skipChapter(String bookId, int chapter) => db.update('chapters', {'mapped': 1, 'skipped': 1},
       where: 'book_id = ? AND idx = ?', whereArgs: [bookId, chapter]);
@@ -155,8 +165,9 @@ class Repository {
   }
 
   /// Stores one chapter's concepts, merging by [conceptKey] with the book's existing concepts
-  /// (first name and summary win, units are unioned), and marks the chapter mapped. All or nothing.
-  Future<void> saveChapterConcepts(String bookId, int chapter, List<RawConcept> concepts) async {
+  /// (first name and summary win, units are unioned), and marks the chapter mapped
+  /// (with [upTo], every chapter from [chapter] to it: a group read in one request). All or nothing.
+  Future<void> saveChapterConcepts(String bookId, int chapter, List<RawConcept> concepts, {int? upTo}) async {
     for (final c in concepts) {
       if (c.units.isEmpty) throw ArgumentError('concept "${c.name}" has no units');
       if (conceptKey(c.name).isEmpty) throw ArgumentError('concept name "${c.name}" is empty');
@@ -177,7 +188,7 @@ class Repository {
               conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       }
-      await tx.update('chapters', {'mapped': 1}, where: 'book_id = ? AND idx = ?', whereArgs: [bookId, chapter]);
+      await tx.update('chapters', {'mapped': 1}, where: 'book_id = ? AND idx BETWEEN ? AND ?', whereArgs: [bookId, chapter, upTo ?? chapter]);
     });
   }
 
@@ -297,6 +308,68 @@ class Repository {
     return {for (final r in rows) r['concept_id'] as String};
   }
 
+  /// Concepts that have a lesson or follow-up of one of [kinds], first taught first.
+  Future<List<String>> conceptsInTaughtOrder(List<PostKind> kinds) async {
+    final rows = await db.rawQuery("SELECT concept_id, MIN(created_at) AS first FROM posts "
+        "WHERE status != 'dropped' AND kind IN (${_kinds(kinds)}) GROUP BY concept_id ORDER BY first, concept_id");
+    return [for (final r in rows) r['concept_id'] as String];
+  }
+
+  /// Titles already used for a concept's posts and reels, so follow-ups don't repeat them.
+  Future<List<String>> postTitles(String conceptId) async => [
+        for (final r in await db.query('posts',
+            columns: ['json'], where: "concept_id = ? AND kind != 'quiz' AND status != 'dropped'", whereArgs: [conceptId], orderBy: 'created_at'))
+          (jsonDecode(r['json'] as String) as Map)['title'] as String? ?? ''
+      ];
+
+  static const _threadKinds = "kind IN ('text','carousel','history','reel','answer') AND status IN ('ready','seen')";
+
+  /// Everything written about one concept, oldest first: its lesson, follow-ups, reels and answers.
+  Future<List<Post>> threadPosts(String conceptId) async => [
+        for (final r in await db.query('posts',
+            columns: ['json'], where: 'concept_id = ? AND $_threadKinds', whereArgs: [conceptId], orderBy: 'created_at, rowid'))
+          Post.fromJson(jsonDecode(r['json'] as String) as Map)
+      ];
+
+  /// Concept → how many posts its thread holds.
+  Future<Map<String, int>> threadSizes() async => {
+        for (final r in await db.rawQuery('SELECT concept_id, COUNT(*) AS n FROM posts WHERE $_threadKinds GROUP BY concept_id'))
+          r['concept_id'] as String: r['n'] as int
+      };
+
+  /// Takes a post out of the app for good (an answer the reader removed).
+  Future<void> dropPost(String postId) => db.update('posts', {'status': 'dropped', 'saved': 0}, where: 'id = ?', whereArgs: [postId]);
+
+  /// "Got it" marks, kept as settings `got:<post id>`.
+  Future<Set<String>> gotIds() async => (await settingsUnder('got:')).keys.toSet();
+
+  Future<void> setGotIt(String postId, bool on) => on
+      ? setSetting('got:$postId', DateTime.now().toUtc().toIso8601String())
+      : db.delete('settings', where: 'key = ?', whereArgs: ['got:$postId']);
+
+  /// Pages of a book that share the most words with [words]; a word found on few pages counts for more.
+  Future<List<TextUnit>> searchUnits(String bookId, Set<String> words, {int limit = 6}) async {
+    final total = (await db.rawQuery('SELECT COUNT(*) AS n FROM units WHERE book_id = ?', [bookId])).single['n'] as int;
+    final score = <int, double>{};
+    for (final w in words) {
+      final like = '%${w.replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
+      final hits = await db.rawQuery(r"SELECT idx FROM units WHERE book_id = ? AND text LIKE ? ESCAPE '\'", [bookId, like]);
+      if (hits.isEmpty) continue;
+      final weight = math.log(1 + total / hits.length);
+      for (final h in hits) {
+        score[h['idx'] as int] = (score[h['idx'] as int] ?? 0) + weight;
+      }
+    }
+    final best = score.keys.toList()..sort((a, b) => score[a] != score[b] ? score[b]!.compareTo(score[a]!) : a.compareTo(b));
+    return [for (final i in best.take(limit)) (await unit(bookId, i))!];
+  }
+
+  /// Settings whose key starts with [prefix], keyed by the rest of the key.
+  Future<Map<String, String>> settingsUnder(String prefix) async => {
+        for (final r in await db.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix]))
+          (r['key'] as String).substring(prefix.length): r['value'] as String
+      };
+
   /// Marks a post seen; the first time its concept is seen, its quick check is scheduled.
   Future<void> markPostSeen(String postId, {DateTime? at}) => db.transaction((tx) async {
         final when = (at ?? DateTime.now()).toUtc();
@@ -320,7 +393,8 @@ class Repository {
   }
 
   /// Records a quick-check answer: moves the Leitner box and marks the concept passed when correct.
-  Future<void> recordAnswer(String conceptId, bool correct, DateTime at) => db.transaction((tx) async {
+  /// Returns when the next check is due, or null when this was the last one.
+  Future<DateTime?> recordAnswer(String conceptId, bool correct, DateTime at) => db.transaction((tx) async {
         final rows = await tx.query('quiz_state', columns: ['box', 'passed'], where: 'concept_id = ?', whereArgs: [conceptId]);
         final box = rows.isEmpty ? 0 : rows.single['box'] as int;
         final passed = (rows.isNotEmpty && rows.single['passed'] == 1) || correct;
@@ -328,6 +402,7 @@ class Repository {
         await tx.insert('quiz_state',
             {'concept_id': conceptId, 'box': next.box, 'due': next.due?.toIso8601String(), 'passed': passed ? 1 : 0},
             conflictAlgorithm: ConflictAlgorithm.replace);
+        return next.due;
       });
 
   /// Concept → chapter of its first unit (the learning path's topic).
@@ -421,6 +496,11 @@ class Repository {
 
   Future<Set<String>> seenConcepts() async =>
       {for (final r in await db.query('seen_concepts', columns: ['concept_id'])) r['concept_id'] as String};
+
+  /// Concept → when it was first read.
+  Future<Map<String, DateTime>> seenTimes() async => {
+        for (final r in await db.query('seen_concepts')) r['concept_id'] as String: DateTime.parse(r['at'] as String)
+      };
 
   Future<void> linkConcepts(String a, String b) async {
     if (a == b) return;

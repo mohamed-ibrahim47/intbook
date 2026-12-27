@@ -47,7 +47,7 @@ void main() {
 
   Widget app(AppState s, Widget child) => AppScope(state: s, child: MaterialApp(theme: intbookTheme(Brightness.dark), home: Scaffold(body: child)));
 
-  testWidgets('a web history card: HISTORY label, 🌐 links that open', (t) async {
+  testWidgets('a web history card: not signed by the book, 🌐 links that open', (t) async {
     final opened = <Uri>[];
     openLink = (u) async {
       opened.add(u);
@@ -55,7 +55,8 @@ void main() {
     };
     addTearDown(() => openLink = defaultOpenLink);
     await t.pumpWidget(app(FakeAppState(services), SingleChildScrollView(child: PostCard(history()))));
-    expect(find.text('HISTORY'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('Kafka: The Definitive Guide'), findsNothing);
     expect(find.textContaining('🌐 web'), findsOneWidget);
     expect(find.textContaining('📖'), findsNothing);
     await t.tap(find.text('KIP: replication design'));
@@ -92,7 +93,7 @@ void main() {
         FakeAppState(services),
         SingleChildScrollView(
             child: PostCard(history(newer: const NewerNote(text: 'Newer releases default to KRaft, not ZooKeeper.', url: 'https://example.org/kraft'))))));
-    await expectLater(find.byType(PostCard), matchesGoldenFile('goldens/history.png'));
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/history.png'));
     await t.pumpWidget(const SizedBox());
   });
 }

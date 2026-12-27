@@ -6,6 +6,7 @@ import 'package:intbook/app/models_config.dart';
 import 'package:intbook/app/services.dart';
 import 'package:intbook/core/map_model.dart';
 import 'package:intbook/data/repository.dart';
+import 'package:intbook/engine/asker.dart';
 import 'package:intbook/engine/feed_filler.dart';
 import 'package:intbook/engine/prompts.dart';
 import 'package:intbook/sync/github.dart';
@@ -41,19 +42,50 @@ class FakeAppState extends AppState {
   Future<void> fill() async => calls.add('fill');
 
   @override
+  void nearEnd({bool reels = false}) => calls.add(reels ? 'near end reels' : 'near end');
+
+  @override
   Future<void> markSeen(String postId) async {
     calls.add('seen $postId');
     feed = [
       for (final f in feed)
-        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: f.saved, seen: true) : f
+        f.post.id == postId ? f.copyWith(seen: true) : f
     ];
     notifyListeners();
   }
 
   @override
-  Future<void> dismiss(String postId) async {
-    calls.add('dismiss $postId');
-    feed = [for (final f in feed) if (f.post.id != postId) f];
+  Future<void> setGotIt(String postId, bool on) async {
+    calls.add('got $postId $on');
+    feed = [for (final f in feed) f.post.id == postId ? f.copyWith(gotIt: on) : f];
+    notifyListeners();
+  }
+
+  /// What a thread holds, by concept.
+  final threads = <String, List<FeedItem>>{};
+  @override
+  Future<List<FeedItem>> thread(String conceptId) async => threads[conceptId] ?? const [];
+
+  /// The next answer to a question: it joins the thread unless it is only a message.
+  AskResult Function(String question)? onAsk;
+  @override
+  Future<AskResult> ask(String conceptId, String question) async {
+    calls.add('ask $conceptId $question');
+    final r = onAsk!(question);
+    final a = r.answer;
+    if (a != null) {
+      threads[conceptId] = [...threads[conceptId] ?? const [], FeedItem(post: a, bookTitle: 'Kafka: The Definitive Guide', conceptName: 'Leader replica', pages: 'p. 112', seen: true)];
+      notifyListeners();
+    }
+    return r;
+  }
+
+  @override
+  Future<void> removeAnswer(String postId) async {
+    calls.add('remove $postId');
+    for (final e in threads.entries.toList()) {
+      threads[e.key] = [for (final f in e.value) if (f.post.id != postId) f];
+    }
     notifyListeners();
   }
 
@@ -72,15 +104,8 @@ class FakeAppState extends AppState {
     calls.add('answer $postId $option');
     checks = [
       for (final c in checks)
-        c.post.id == postId ? FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: option) : c
+        c.post.id == postId ? c.copyWith(answered: option) : c
     ];
-    notifyListeners();
-  }
-
-  @override
-  Future<void> dismissCheck(String postId) async {
-    calls.add('dismiss-check $postId');
-    checks = [for (final c in checks) if (c.post.id != postId) c];
     notifyListeners();
   }
 
@@ -203,7 +228,7 @@ class FakeAppState extends AppState {
     calls.add('save $postId');
     feed = [
       for (final f in feed)
-        f.post.id == postId ? FeedItem(post: f.post, bookTitle: f.bookTitle, conceptName: f.conceptName, pages: f.pages, saved: !f.saved, seen: f.seen) : f
+        f.post.id == postId ? f.copyWith(saved: !f.saved) : f
     ];
     notifyListeners();
   }

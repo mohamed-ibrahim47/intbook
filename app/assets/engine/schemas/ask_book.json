@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "found": {
+      "type": "boolean"
+    },
+    "answer": {
+      "type": "string"
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "quote"
+        ]
+      }
+    }
+  },
+  "required": [
+    "found",
+    "answer",
+    "citations"
+  ]
+}

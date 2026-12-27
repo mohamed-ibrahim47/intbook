@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../data/repository.dart';
+import '../core/chapter_names.dart';
 import '../import/epub_extractor.dart';
 import '../import/extracted_book.dart';
 import '../import/pdf_extractor.dart';
@@ -74,7 +75,7 @@ Future<ExtractedBook> _defaultExtract(String path, String bookId) async {
   final title = p.basenameWithoutExtension(path);
   if (p.extension(path).toLowerCase() == '.epub') {
     final b = extractEpub(await File(path).readAsBytes(), bookId: bookId);
-    return b.title == 'Untitled'
+    return saysNothing(b.title)
         ? ExtractedBook(bookId: bookId, title: title, format: 'epub', units: b.units, chapters: b.chapters)
         : b;
   }

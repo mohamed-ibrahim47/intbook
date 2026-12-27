@@ -1,5 +1,6 @@
 import '../core/post.dart';
 import '../data/repository.dart';
+import 'more_writer.dart';
 import 'post_writer.dart';
 import 'prompts.dart';
 import 'provider.dart';
@@ -25,12 +26,14 @@ const notFixedMessage = "Couldn't fix this post. Your note is saved.";
 /// leaves the old post as it was. Never throws.
 class Regenerator {
   Regenerator({required this.provider, required this.prompts, required this.repo, DateTime Function()? now})
-      : _writer = PostWriter(provider: provider, prompts: prompts, repo: repo, now: now);
+      : _writer = PostWriter(provider: provider, prompts: prompts, repo: repo, now: now),
+        _more = MoreWriter(provider: provider, prompts: prompts, repo: repo, now: now);
 
   final AiProvider provider;
   final Prompts prompts;
   final Repository repo;
   final PostWriter _writer;
+  final MoreWriter _more;
 
   Future<RegenResult> regenerate(String postId, String note) async {
     try {
@@ -42,7 +45,11 @@ class Regenerator {
       // A "what this book adds" post is rewritten as one again, against the twin already learned.
       final twin = old.adds ? map.linkedTo(concept.id).map((id) => map.concepts[id]).nonNulls.firstOrNull : null;
 
-      final r = await _writer.write([
+      // A follow-up is rewritten as the same angle, not as a second first lesson.
+      final angle = old.angle;
+      final posts = angle != null
+          ? await _more.write([MoreJob(concept: concept, angles: [angle], flagNote: note, flaggedText: _text(old))], save: false)
+          : (await _writer.write([
         WriteJob(
           concept: concept,
           reel: old.kind == PostKind.reel,
@@ -50,8 +57,8 @@ class Regenerator {
           flagNote: note,
           flaggedText: _text(old),
         )
-      ], save: false);
-      final made = r.posts.where((p) => _sameSlot(p.kind, old.kind)).firstOrNull;
+      ], save: false)).posts;
+      final made = posts.where((p) => _sameSlot(p.kind, old.kind)).firstOrNull;
       if (made == null) return const RegenResult(fixed: false, message: notFixedMessage);
 
       // Same time as the old post, so it sits where the old one was in feed order.

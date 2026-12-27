@@ -78,7 +78,7 @@ void main() {
   AppServices services({AiProvider? provider, KeyStore? keys, Directory? booksDir}) => AppServices(
       repo: repo, prompts: prompts, models: models, keys: keys ?? MemoryKeyStore(), providerOverride: provider, booksDir: booksDir, now: () => now);
 
-  group('C1: a seen post stays on screen until dismissed', () {
+  group('C1: a seen post stays on screen until a pull', () {
     test('markSeen keeps the item in place, marked seen', () async {
       await repo.savePosts([post('k', 'log', [0]), post('k', 'leader', [2])]);
       final s = AppState(services());
@@ -90,13 +90,13 @@ void main() {
       expect(s.feed.last.seen, isFalse);
     });
 
-    test('Got it (dismiss) removes it; a pull drops seen items', () async {
+    test('Got it marks it and keeps it there; a pull drops seen items', () async {
       await repo.savePosts([post('k', 'log', [0]), post('k', 'leader', [2])]);
       final s = AppState(services());
       await s.refresh();
       final first = s.feed.first.post, second = s.feed.last.post.id;
-      await s.dismiss(first.id);
-      expect(s.feed.map((f) => f.post.id), [second]);
+      await s.setGotIt(first.id, true);
+      expect(s.feed.map((f) => (f.post.id, f.gotIt)), [(first.id, true), (second, false)]);
       expect(await repo.seenConcepts(), contains(first.conceptId));
       await s.markSeen(second);
       await s.pull();

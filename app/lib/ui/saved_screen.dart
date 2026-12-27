@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../core/post.dart';
 import 'app_scope.dart';
-import 'feed_screen.dart' show EmptyMessage;
+import 'feed_screen.dart' show EmptyMessage, FeedBand;
 import 'post_card.dart';
+import 'reel_card.dart';
 
 /// Posts and reels the reader bookmarked (🔖), newest first. Reloads when the library changes.
 class SavedScreen extends StatefulWidget {
@@ -57,47 +58,12 @@ class _SavedScreenState extends State<SavedScreen> {
             ]);
           }
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+            padding: const EdgeInsets.only(bottom: 24),
             itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, i) => items[i].post.kind == PostKind.reel ? _SavedReel(items[i]) : PostCard(items[i]),
+            separatorBuilder: (_, _) => const FeedBand(),
+            itemBuilder: (context, i) => items[i].post.kind == PostKind.reel ? ReelCard(items[i]) : PostCard(items[i]),
           );
         },
-      ),
-    );
-  }
-}
-
-/// Reels play in the Reels tab; here they are a title card with the scenes' captions.
-class _SavedReel extends StatelessWidget {
-  const _SavedReel(this.item);
-  final FeedItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final p = item.post;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(item.conceptName.toUpperCase(),
-                  style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.onSurfaceVariant, letterSpacing: 0.8)),
-            ),
-            Text('REEL', style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.primary)),
-          ]),
-          const SizedBox(height: 6),
-          Text(p.title, style: theme.textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          for (final s in p.scenes) Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('• ${s.caption}')),
-          const SizedBox(height: 6),
-          Row(children: [
-            Expanded(child: Text('📖 ${item.bookTitle}', style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant))),
-            IconButton(tooltip: 'Remove from saved', icon: const Icon(Icons.bookmark), onPressed: () => AppScope.of(context).toggleSave(p.id)),
-          ]),
-        ]),
       ),
     );
   }

@@ -17,7 +17,7 @@ const archiveFormat = 'intbook-library';
 const archiveSchemaVersion = 1;
 
 /// Settings that belong to this phone's running state, not to the library.
-const _phoneOnlySettings = {'fill_lock'};
+const _phoneOnlySettings = {'fill_lock', 'voice.wanted'};
 
 class ArchiveError implements Exception {
   ArchiveError(this.message);

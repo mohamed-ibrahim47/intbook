@@ -123,7 +123,7 @@ void main() {
         provider((_) async {
           calls++;
           return tooMany('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
-        }).complete(req()),
+        }).complete(req(tier: ModelTier.cheap)),
         throwsA(isA<ProviderError>().having((e) => e.status, 'status', 429)));
     expect(calls, 3);
   });

@@ -6,6 +6,7 @@ import 'package:intbook/core/post.dart';
 import 'package:intbook/core/text_unit.dart';
 import 'package:intbook/ui/app_scope.dart';
 import 'package:intbook/ui/feed_screen.dart';
+import 'package:intbook/ui/quiz_card.dart';
 import 'package:intbook/ui/theme.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -46,12 +47,12 @@ void main() {
 
   Widget app(AppState s) => AppScope(state: s, child: MaterialApp(theme: intbookTheme(Brightness.dark), home: const FeedScreen()));
 
-  testWidgets('checks come first, then posts', (t) async {
+  testWidgets('a check comes after the first post', (t) async {
     await t.pumpWidget(app(FakeAppState(services, feed: [item(1)], checks: [check()])));
     final q = t.getTopLeft(find.text('When does the leader drop a follower from the ISR?'));
     final p = t.getTopLeft(find.text('Leaders take every write'));
-    expect(q.dy, lessThan(p.dy));
-    expect(find.textContaining('QUICK CHECK'), findsOneWidget);
+    expect(p.dy, lessThan(q.dy));
+    expect(find.text('Quick check'), findsOneWidget);
     await t.pumpWidget(const SizedBox()); // cancels the post's 3 s seen timer
   });
 
@@ -61,16 +62,16 @@ void main() {
     await t.tap(find.text('When it lags too long'));
     await t.pump();
     expect(s.calls, contains('answer q1 1'));
-    expect(find.text('Correct'), findsOneWidget);
+    expect(find.textContaining('Right.'), findsOneWidget);
     expect(find.textContaining('replica.lag.time.max.ms'), findsOneWidget);
-    await t.tap(find.text('Continue'));
+    await t.tap(find.text('Every 30 seconds'), warnIfMissed: false);
     await t.pump();
-    expect(s.calls, contains('dismiss-check q1'));
+    expect(s.calls.where((c) => c.startsWith('answer')), hasLength(1)); // one answer per check
   });
 
   testWidgets('a wrong answer says so and shows the right one', (t) async {
     await t.pumpWidget(app(FakeAppState(services, checks: [check(answered: 0)])));
-    expect(find.text('Not quite'), findsOneWidget);
+    expect(find.text('Not quite.'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle), findsOneWidget); // on the right option
     expect(find.byIcon(Icons.cancel), findsOneWidget); // on the chosen one
   });
@@ -79,7 +80,29 @@ void main() {
     await t.pumpWidget(app(FakeAppState(services, checks: [check(answered: 0)])));
     final error = intbookTheme(Brightness.dark).colorScheme.error;
     expect(t.widget<Icon>(find.byIcon(Icons.cancel)).color, error);
-    expect(t.widget<Text>(find.text('Not quite')).style!.color, error);
+    expect(t.widget<Text>(find.text('Not quite.')).style!.color, error);
+  });
+
+  testWidgets('says when the idea was read and when it is asked again', (t) async {
+    FeedItem at({int? answered, DateTime? next}) {
+      final c = check(answered: answered);
+      return FeedItem(post: c.post, bookTitle: c.bookTitle, conceptName: c.conceptName, pages: c.pages, answered: answered,
+          readAt: t0.subtract(const Duration(days: 3, hours: 2)), nextCheck: next);
+    }
+
+    await t.pumpWidget(app(FakeAppState(services, checks: [at()])));
+    expect(find.text('You read this 3 days ago'), findsOneWidget);
+    await t.pumpWidget(app(FakeAppState(services, checks: [at(answered: 1, next: t0.add(const Duration(days: 7)))])));
+    expect(find.text('Right. Next check in 7 days.'), findsOneWidget);
+    await t.pumpWidget(app(FakeAppState(services, checks: [at(answered: 0, next: t0.add(const Duration(days: 1)))])));
+    expect(find.text('Not quite. I will ask again tomorrow.'), findsOneWidget);
+  });
+
+  test('days are said the way people say them', () {
+    expect(daysAgo(t0.subtract(const Duration(hours: 5)), t0), 'today');
+    expect(daysAgo(t0.subtract(const Duration(hours: 30)), t0), 'yesterday');
+    expect(daysAgo(t0.subtract(const Duration(days: 9)), t0), '9 days ago');
+    expect(inDays(t0.add(const Duration(days: 14, hours: -1)), t0), 'in 14 days');
   });
 
   testWidgets('quiz golden', (t) async {
