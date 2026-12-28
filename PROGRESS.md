@@ -189,6 +189,9 @@
   is only on the phone, so its pages have not been seen). Open: (1) for a book of slides, use the slide itself as the
   picture, once a page of it has been looked at; (2) the Library should say how many pictures a book has, so "none" doesn't
   look like a broken update.
+- 2026-12-29: **Build 10** = build 9 plus one fix from a security review: a book's id in an imported library became part of
+  an image's file name unchecked (`library_archive.dart` now refuses such ids, `book_figures.dart` cleans the name).
+  Waiting for the user's quick check; then it replaces build 7 on the public `v1.0.0` release.
 
 ## Decisions made while building
 
