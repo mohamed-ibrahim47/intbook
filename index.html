@@ -196,7 +196,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div class="stats reveal">
     <div class="stat"><b>0</b><span>accounts, servers or analytics</span></div>
     <div class="stat"><b>2</b><span>book formats, PDF and EPUB</span></div>
-    <div class="stat"><b>634</b><span>automated tests, from page parsing to every screen</span></div>
+    <div class="stat"><b>738</b><span>automated tests, from page parsing to every screen</span></div>
     <div class="stat"><b>100%</b><span>open source, Apache 2.0</span></div>
   </div>
 
@@ -207,7 +207,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
         <h2>Posts that cite the page</h2>
         <p class="sub">Each post teaches one idea from your book in a few lines, with the code and terms kept exact.</p>
         <ul class="ticks">
-          <li><span><b>Every post quotes its page,</b> and the app checks the quote really appears there before showing it. A post that can't prove itself never reaches your feed.</span></li>
+          <li><span><b>Every post quotes its page,</b> and the app checks the quote really appears there before showing it. A post that can't prove itself never reaches your feed. Tap the page number to open that page with the sentence marked.</span></li>
           <li><span><b>It scrolls like social media.</b> Posts, diagrams, reels and quick checks in one feed, with a circle per topic that fills up as you read. The numbers are your own progress; there are no invented likes.</span></li>
           <li><span><b>It keeps going.</b> New posts are written while you read, so you don't have to refresh.</span></li>
           <li><span><b>Carousels</b> walk through a process step by step, with small diagrams.</span></li>
@@ -218,7 +218,22 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/feed_posts.png" alt="Posts in the feed, each citing its page" loading="lazy"></div><div class="phone"><img src="images/feed_mix.png" alt="A reel and a quick check between the posts" loading="lazy"></div></div>
     </div>
 
-    <div class="feature flip reveal" style="--c: rgba(20,184,166,.24)">
+    <div class="feature flip reveal" style="--c: rgba(255,181,71,.2)">
+      <div>
+        <div class="kicker">Pictures</div>
+        <h2>Your book's own figures, in the feed</h2>
+        <p class="sub">Figures, tables and code examples are cut out of your copy of the book and mixed in between the posts.</p>
+        <ul class="ticks">
+          <li><span><b>A post of its own.</b> The picture fills the width, with its caption as the title and the book's own words about it.</span></li>
+          <li><span><b>Guess the picture.</b> "What does this picture show?", with three captions from the same book.</span></li>
+          <li><span><b>Or a reel:</b> the picture stays on screen while the voice reads what the book says about it.</span></li>
+          <li><span><b>Cut out on your phone,</b> with no AI request. It works for pictures with a caption like "Figure 5-3"; slides and scanned books may show none.</span></li>
+        </ul>
+      </div>
+      <div class="shots"><div class="phone"><img src="images/feed_pictures.png" alt="A figure from the book as a post, after the lesson on the same idea" loading="lazy"></div><div class="phone"><img src="images/feed_guess.png" alt="A table from the book, then a question about a picture" loading="lazy"></div></div>
+    </div>
+
+    <div class="feature reveal" style="--c: rgba(20,184,166,.24)">
       <div>
         <div class="kicker">Threads and Ask</div>
         <h2>Ask the book, get the page</h2>
@@ -232,7 +247,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/thread.png" alt="A thread about one idea, with a box to ask the book" loading="lazy"></div></div>
     </div>
 
-    <div class="feature reveal" style="--c: rgba(91,180,255,.22)">
+    <div class="feature flip reveal" style="--c: rgba(91,180,255,.22)">
       <div>
         <div class="kicker">Concept map</div>
         <h2>Ideas in learning order</h2>
@@ -246,7 +261,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/map_path.png" alt="The concept map, path view" loading="lazy"></div></div>
     </div>
 
-    <div class="feature flip reveal" style="--c: rgba(61,214,140,.2)">
+    <div class="feature reveal" style="--c: rgba(61,214,140,.2)">
       <div>
         <div class="kicker">Quick checks</div>
         <h2>It asks again about what didn't stick</h2>
@@ -260,7 +275,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div></div>
     </div>
 
-    <div class="feature reveal" style="--c: rgba(255,111,125,.2)">
+    <div class="feature flip reveal" style="--c: rgba(255,111,125,.2)">
       <div>
         <div class="kicker">Reels</div>
         <h2>Short slides, read aloud</h2>
@@ -274,7 +289,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <div class="shots"><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div></div>
     </div>
 
-    <div class="feature flip reveal" style="--c: rgba(255,181,71,.2)">
+    <div class="feature reveal" style="--c: rgba(255,181,71,.2)">
       <div>
         <div class="kicker">History mode</div>
         <h2>Where an idea came from, and why</h2>
@@ -345,6 +360,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
       <figure><div class="phone"><img src="images/library.png" alt="Library" loading="lazy"></div><figcaption>Library</figcaption></figure>
       <figure><div class="phone"><img src="images/feed_text.png" alt="A post" loading="lazy"></div><figcaption>A post</figcaption></figure>
       <figure><div class="phone"><img src="images/feed_carousel.png" alt="A carousel" loading="lazy"></div><figcaption>A carousel</figcaption></figure>
+      <figure><div class="phone"><img src="images/feed_pictures.png" alt="A figure from the book as a post" loading="lazy"></div><figcaption>A figure from the book</figcaption></figure>
+      <figure><div class="phone"><img src="images/feed_guess.png" alt="A question about a picture" loading="lazy"></div><figcaption>Guess the picture</figcaption></figure>
       <figure><div class="phone"><img src="images/thread.png" alt="A thread" loading="lazy"></div><figcaption>A thread</figcaption></figure>
       <figure><div class="phone"><img src="images/quiz.png" alt="A quick check" loading="lazy"></div><figcaption>Quick check</figcaption></figure>
       <figure><div class="phone"><img src="images/reel_en.png" alt="A reel" loading="lazy"></div><figcaption>A reel</figcaption></figure>
@@ -380,7 +397,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <section id="download" class="reveal">
     <div class="kicker">Download</div>
     <h2>Get it on your Android phone</h2>
-    <p class="sub">Free, no ads, no account. A 64-bit phone with Android 7 or newer, 56 MB. The file comes straight from the project's GitHub releases, signed by me.</p>
+    <p class="sub">Free, no ads, no account. A 64-bit phone with Android 7 or newer, 57 MB. The file comes straight from the project's GitHub releases, signed by me.</p>
     <div class="cta" style="margin-top: 22px">
       <a class="btn main" href="https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk">Download intbook-1.0.0.apk</a>
       <a class="btn ghost" href="https://github.com/mohamed-ibrahim47/intbook/releases">All versions and what's new</a>
