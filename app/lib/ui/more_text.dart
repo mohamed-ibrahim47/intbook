@@ -5,9 +5,12 @@ import 'markdown_lite.dart';
 /// Post text as a feed shows it: the first [lines] lines and "… more", which opens the rest in place. Text
 /// that fits is shown whole. The first piece of code stays visible under the closed text.
 class MoreText extends StatefulWidget {
-  const MoreText(this.text, {super.key, required this.id, this.lines = 3});
+  const MoreText(this.text, {super.key, required this.id, this.lines = 3, this.plain = false});
 
   final String text;
+
+  /// Words of a book, shown as they are: a * or _ in them is no formatting.
+  final bool plain;
 
   /// Remembers an opened post while it is scrolled away.
   final String id;
@@ -29,11 +32,11 @@ class _MoreTextState extends State<MoreText> {
   Widget build(BuildContext context) => AnimatedSize(
         duration: const Duration(milliseconds: 180),
         alignment: Alignment.topCenter,
-        child: _open ? MarkdownLite(widget.text) : _closed(context),
+        child: _open ? (widget.plain ? PlainText(widget.text) : MarkdownLite(widget.text)) : _closed(context),
       );
 
   Widget _closed(BuildContext context) {
-    final blocks = parseMarkdownLite(widget.text);
+    final blocks = widget.plain ? [for (final p in widget.text.split('\n\n')) MdBlock(MdKind.paragraph, p)] : parseMarkdownLite(widget.text);
     final code = blocks.where((b) => b.kind == MdKind.code).firstOrNull;
     final words = [
       for (final b in blocks)
@@ -48,7 +51,7 @@ class _MoreTextState extends State<MoreText> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (words.isNotEmpty)
         LayoutBuilder(builder: (context, box) {
-          final spans = inlineSpans(words.join(' '), base, mono);
+          final spans = widget.plain ? [TextSpan(text: words.join(' '), style: base)] : inlineSpans(words.join(' '), base, mono);
           final cut = _cut(context, spans, muted, box.maxWidth, simple);
           if (cut == null) return Text.rich(TextSpan(children: spans));
           return Semantics(
@@ -94,6 +97,18 @@ class _MoreTextState extends State<MoreText> {
       tail.dispose();
     }
   }
+}
+
+/// Paragraphs without any formatting.
+class PlainText extends StatelessWidget {
+  const PlainText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        for (final (i, p) in text.split('\n\n').indexed)
+          Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: Text(p, style: Theme.of(context).textTheme.bodyLarge!.copyWith(height: 1.4))),
+      ]);
 }
 
 /// The first [length] characters of a line of text spans, styles kept.

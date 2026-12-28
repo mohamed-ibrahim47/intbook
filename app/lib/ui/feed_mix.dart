@@ -1,5 +1,5 @@
 /// What one place in the feed holds. For a strip, [id] is the topic's key.
-enum SlotKind { post, check, reel, strip }
+enum SlotKind { post, check, reel, picture, strip }
 
 class FeedSlot {
   const FeedSlot(this.kind, this.id);
@@ -14,8 +14,8 @@ class FeedSlot {
   String toString() => '${kind.name} $id';
 }
 
-/// Posts between two reels, between two checks, and between two progress strips.
-const reelGap = 3, checkGap = 3, stripGap = 6;
+/// Posts between two reels, between two checks, between two pictures, and between two progress strips.
+const reelGap = 3, checkGap = 3, pictureGap = 2, stripGap = 6;
 
 /// The order of the mixed feed. It remembers where everything went: something new only ever joins below
 /// the last place the reader has reached, so what is on screen never moves.
@@ -42,18 +42,22 @@ class FeedMix {
   }
 
   /// [posts], [checks] and [reels] are what may be shown, in order; a reel is given a place only while it is in
-  /// [newReels] (not watched yet). [topicOf] names the topic of a post, or null.
+  /// [newReels] (not watched yet). [topicOf] names the topic of a post, or null; [ideaOf] the idea of a post or a
+  /// picture, so that a picture never comes before its lesson.
   List<FeedSlot> arrange({
     required List<String> posts,
     List<String> checks = const [],
     List<String> reels = const [],
     Set<String>? newReels,
+    List<String> pictures = const [],
+    String? Function(String id)? ideaOf,
     String? Function(String postId)? topicOf,
   }) {
     final alive = {
       SlotKind.post: posts.toSet(),
       SlotKind.check: checks.toSet(),
       SlotKind.reel: reels.toSet(),
+      SlotKind.picture: pictures.toSet(),
     };
     for (var i = _slots.length - 1; i >= 0; i--) {
       final ids = alive[_slots[i].kind];
@@ -61,9 +65,14 @@ class FeedMix {
       _slots.removeAt(i);
       if (i <= _built) _built--;
     }
+    // Pictures that only wait at the end are laid out anew: they may fit between new posts.
+    while (_slots.isNotEmpty && _slots.last.kind == SlotKind.picture && _slots.length - 1 > _built) {
+      _slots.removeLast();
+    }
     _posts(posts);
     _checks(checks);
     _reels([for (final r in reels) if ((newReels?.contains(r) ?? true) && !_has(SlotKind.reel, r)) r]);
+    _pictures([for (final p in pictures) if (!_has(SlotKind.picture, p)) p], ideaOf ?? (_) => null);
     if (topicOf != null) _strips(topicOf);
     return List.unmodifiable(_slots);
   }
@@ -107,6 +116,28 @@ class FeedMix {
     if (!_slots.any((s) => s.kind == SlotKind.post)) {
       _slots.addAll([for (final id in waiting.skip(next)) FeedSlot(SlotKind.reel, id)]);
     }
+  }
+
+  void _pictures(List<String> waiting, String? Function(String id) ideaOf) {
+    // Ideas whose lesson is still to come, seen from the place we are at.
+    final below = <String?>[for (final s in _slots) if (s.kind == SlotKind.post) ideaOf(s.id)];
+    final above = <String?>[];
+    var since = 0;
+    for (var i = 0; i < _slots.length && waiting.isNotEmpty; i++) {
+      if (_slots[i].kind == SlotKind.picture) since = 0;
+      if (_slots[i].kind != SlotKind.post) continue;
+      since++;
+      above.add(below.removeAt(0));
+      if (since < pictureGap || i + 1 <= _built || (i + 1 < _slots.length && _slots[i + 1].kind != SlotKind.post)) continue;
+      final free = [for (final p in waiting) if (!below.contains(ideaOf(p))) p];
+      if (free.isEmpty) continue;
+      final near = above.reversed.take(3).toList();
+      final pick = near.map((idea) => free.where((p) => idea != null && ideaOf(p) == idea).firstOrNull).nonNulls.firstOrNull ?? free.first;
+      waiting.remove(pick);
+      _insert(++i, FeedSlot(SlotKind.picture, pick));
+      since = 0;
+    }
+    _slots.addAll([for (final p in waiting) FeedSlot(SlotKind.picture, p)]);
   }
 
   void _strips(String? Function(String postId) topicOf) {

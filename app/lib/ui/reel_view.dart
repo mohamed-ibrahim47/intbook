@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
@@ -6,6 +8,7 @@ import '../app/reel_player.dart';
 import 'app_scope.dart';
 import 'diagram_view.dart';
 import 'flag_dialog.dart';
+import 'picture_card.dart';
 import 'voice_settings.dart' show VoiceOffer;
 
 const reelAccent = Color(0xFFFFD166);
@@ -99,6 +102,7 @@ class _ReelViewState extends State<ReelView> {
     final scene = p.scenes.isEmpty ? null : p.scenes[index];
     final rtl = p.language == 'ar';
     final Duration total = player?.total ?? p.scenes.fold<Duration>(Duration.zero, (a, s) => a + readingTime(s.narration));
+    final figure = p.picture == null ? null : state.figureOf(p);
     const white70 = TextStyle(color: Colors.white70, fontSize: 12);
     return ColoredBox(
       color: const Color(0xFF11131A),
@@ -120,7 +124,13 @@ class _ReelViewState extends State<ReelView> {
                   style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
             ),
             Expanded(
-              child: Padding(
+              // The book's picture stays while its sentences go by, clear of the buttons on the right.
+              child: figure != null ? LayoutBuilder(
+                builder: (_, box) => Padding(
+                  padding: EdgeInsets.fromLTRB(0, 12, 0, min(170, box.maxHeight * 0.35)),
+                  child: Center(child: PictureFrame(figure, maxHeight: max(80, box.maxHeight - 12 - min(170, box.maxHeight * 0.35)))),
+                ),
+              ) : Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 64, 12),
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 450),
@@ -155,7 +165,7 @@ class _ReelViewState extends State<ReelView> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
               child: Text(
                 '${(_muted ?? false) ? '🔇 muted' : state.voice.active ? '🔊 natural voice' : '🔊 phone voice'} · 📖 ${widget.item.bookTitle}'
-                '${widget.item.pages.isEmpty ? '' : ', ${widget.item.pages}'} · ${mmss(player?.elapsed ?? Duration.zero)} / ${mmss(total)}',
+                '${p.picture != null ? ' · ${placeOfPicture(widget.item)}' : widget.item.pages.isEmpty ? '' : ', ${widget.item.pages}'} · ${mmss(player?.elapsed ?? Duration.zero)} / ${mmss(total)}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: white70,
@@ -179,7 +189,10 @@ class _ReelViewState extends State<ReelView> {
                 tooltip: 'Save',
                 onTap: () => state.toggleSave(p.id),
               ),
-              _Side(icon: Icons.report_outlined, label: 'wrong', tooltip: 'This is wrong', onTap: () => showFlagDialog(context, p.id)),
+              if (p.picture != null)
+                _Side(icon: Icons.visibility_off_outlined, label: 'hide', tooltip: 'Hide this picture', onTap: () => state.hidePicture(p.id))
+              else
+                _Side(icon: Icons.report_outlined, label: 'wrong', tooltip: 'This is wrong', onTap: () => showFlagDialog(context, p.id)),
               _Side(
                 icon: (_muted ?? false) ? Icons.volume_off : Icons.volume_up,
                 label: (_muted ?? false) ? 'muted' : 'sound',

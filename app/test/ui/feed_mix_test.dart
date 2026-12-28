@@ -55,4 +55,54 @@ void main() {
     expect(text(FeedMix().arrange(posts: [], checks: ['q1', 'q2'])), 'q1 q2');
     expect(FeedMix().arrange(posts: []), isEmpty);
   });
+
+  group('pictures', () {
+    // "a2" is a picture of idea a; post "p1" teaches idea 1.
+    String? idea(String id) => id.startsWith('p') ? id.substring(1) : id.split('-').last;
+
+    test('one after every second post, right after the lesson it belongs to if it can be', () {
+      expect(text(FeedMix().arrange(posts: _p(1, 6), pictures: ['x-4', 'y-2', 'z-0'], ideaOf: idea)), 'p1 p2 y-2 p3 p4 x-4 p5 p6 z-0');
+    });
+
+    test('never before its lesson', () {
+      final slots = FeedMix().arrange(posts: _p(1, 5), pictures: ['x-5'], ideaOf: idea);
+      expect(text(slots), 'p1 p2 p3 p4 p5 x-5');
+    });
+
+    test('stand between two posts, not next to a reel or a check', () {
+      final slots = FeedMix().arrange(posts: _p(1, 9), reels: ['r1', 'r2', 'r3'], checks: ['q1'], pictures: ['a-0', 'b-0', 'c-0'], ideaOf: idea);
+      final kinds = slots.map((s) => s.kind).toList();
+      for (final (i, k) in kinds.indexed) {
+        if (k == SlotKind.picture && i + 1 < kinds.length && slots.skip(i).any((s) => s.kind == SlotKind.post)) {
+          expect((kinds[i - 1], kinds[i + 1]), (SlotKind.post, SlotKind.post), reason: text(slots));
+        }
+      }
+    });
+
+    test('left over ones follow the last post, and mix with new posts when these come', () {
+      final mix = FeedMix();
+      final all = ['a-0', 'b-0', 'c-0', 'd-0'];
+      expect(text(mix.arrange(posts: _p(1, 2), pictures: all, ideaOf: idea)), 'p1 p2 a-0 b-0 c-0 d-0');
+      mix.built(3); // p1 p2 a b have been drawn: they stay
+      expect(text(mix.arrange(posts: _p(1, 6), pictures: all, ideaOf: idea)), 'p1 p2 a-0 b-0 p3 p4 c-0 p5 p6 d-0');
+    });
+
+    test('alone they are a feed', () {
+      expect(text(FeedMix().arrange(posts: [], pictures: ['a-0', 'b-0'], ideaOf: idea)), 'a-0 b-0');
+    });
+
+    test('that come late never land above the reader', () {
+      final mix = FeedMix()..arrange(posts: _p(1, 6), ideaOf: idea);
+      mix.built(3);
+      expect(text(mix.arrange(posts: _p(1, 6), pictures: ['a-0', 'b-0'], ideaOf: idea)), 'p1 p2 p3 p4 a-0 p5 p6 b-0');
+    });
+
+    test('the order stays when nothing changes', () {
+      final mix = FeedMix();
+      List<FeedSlot> run() => mix.arrange(posts: _p(1, 7), reels: ['r1', 'r2'], checks: ['q1'], pictures: ['a-0', 'b-3', 'c-9'], ideaOf: idea, topicOf: (_) => 't');
+      final first = text(run());
+      mix.built(4);
+      expect(text(run()), first);
+    });
+  });
 }

@@ -5,6 +5,7 @@ import '../core/post.dart';
 import 'app_scope.dart';
 import 'feed_screen.dart' show EmptyMessage;
 import 'markdown_lite.dart';
+import 'picture_card.dart';
 import 'post_card.dart';
 import 'post_parts.dart';
 import 'reel_card.dart';
@@ -130,7 +131,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
       key: ValueKey(item.post.id),
       id: 'thread ${item.post.id}',
       onSeen: () {
-        if (!item.seen && item.post.kind != PostKind.reel) state.markSeen(item.post.id);
+        if (!item.seen && item.post.scenes.isEmpty) state.markSeen(item.post.id);
       },
       child: child);
 
@@ -212,26 +213,23 @@ class _Entry extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(start: _gutter, top: 4),
             child: Row(children: [
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                child: OpensPage(item, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (first)
                     Text(p.kind == PostKind.history ? 'History' : item.bookTitle,
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
                   Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     if (pill != null) Pill(pill),
-                    Text(
-                        answer
-                            ? 'You asked'
-                            : [
-                                if (first) item.conceptName,
-                                if (!first && p.kind == PostKind.history) 'History',
-                                if (p.kind == PostKind.reel) 'Reel',
-                                item.pages,
-                              ].where((s) => s.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: muted),
+                    if (answer)
+                      Text('You asked', maxLines: 1, overflow: TextOverflow.ellipsis, style: muted)
+                    else
+                      PlaceLine(item,
+                          name: [
+                            if (first) item.conceptName,
+                            if (!first && p.kind == PostKind.history) 'History',
+                            if (p.scenes.isNotEmpty) 'Reel',
+                          ].where((s) => s.isNotEmpty).join(' · ')),
                   ]),
-                ]),
+                ])),
               ),
               PostMenu(item, full: true),
             ]),
@@ -240,7 +238,8 @@ class _Entry extends StatelessWidget {
           Padding(
             padding: const EdgeInsetsDirectional.only(start: _gutter - feedSide, bottom: 12),
             child: switch (p.kind) {
-              PostKind.reel => ReelTile(item),
+              _ when p.scenes.isNotEmpty => ReelTile(item),
+              PostKind.figure => PictureBody(item, whole: true),
               PostKind.answer => _Answer(item),
               _ => PostBody(item, whole: true),
             },
@@ -277,7 +276,7 @@ class _Answer extends StatelessWidget {
               child: Text('“${c.quote.trim()}”', style: muted.copyWith(fontStyle: FontStyle.italic)),
             ),
           ),
-        Text('📖 ${item.bookTitle}${item.pages.isEmpty ? '' : ', ${item.pages}'}', style: muted),
+        PlaceLine(item, name: '📖 ${item.bookTitle}'),
       ]),
     );
   }

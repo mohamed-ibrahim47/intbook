@@ -17,6 +17,10 @@ void main() {
     test('straightens quotes and dashes', () {
       expect(normalizeForMatch('“acks=all” — it’s ‘x’ – y'), '"acks=all" - it\'s \'x\' - y');
     });
+    test('drops what some PDFs put where a word is broken', () {
+      expect(normalizeForMatch('multiple\u0002choice and em\uFFFEbedding'), 'multiplechoice and embedding');
+    });
+
     test('drops soft hyphens', () {
       expect(normalizeForMatch('soft­hyphen'), 'softhyphen');
     });

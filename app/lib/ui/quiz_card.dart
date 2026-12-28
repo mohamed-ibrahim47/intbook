@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
+import '../core/post.dart';
 import 'app_scope.dart';
 import 'post_card.dart' show PostDirection;
 import 'post_parts.dart';
@@ -44,30 +45,43 @@ class QuizCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(quiz.question, style: theme.textTheme.titleMedium!.copyWith(fontSize: 19, height: 1.25, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
-            for (var i = 0; i < quiz.options.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _Option(
-                  text: quiz.options[i],
-                  right: picked != null && i == quiz.answer,
-                  wrong: picked == i && !correct,
-                  faded: picked != null && i != quiz.answer && i != picked,
-                  onTap: picked == null ? () => state.answer(item.post.id, i) : null,
-                ),
-              ),
+            PollOptions(quiz, picked: picked, onPick: (i) => state.answer(item.post.id, i)),
             if (picked != null) ...[
               const SizedBox(height: 2),
               Text('${correct ? 'Right.' : 'Not quite.'}$next',
                   style: theme.textTheme.titleSmall!.copyWith(color: correct ? scheme.primary : scheme.error, fontWeight: FontWeight.w700)),
               if (quiz.explanation.isNotEmpty) ...[const SizedBox(height: 4), Text(quiz.explanation, style: theme.textTheme.bodyMedium)],
               if (item.readAt != null) // otherwise the header already says it
-                Text([item.conceptName, item.pages].where((s) => s.isNotEmpty).join(' · '), style: theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant)),
+                PlaceLine(item, name: item.conceptName),
             ],
           ]),
         ),
       ]),
     );
   }
+}
+
+/// A question's answers, like a poll: after a pick the right one is marked, and a wrong pick too.
+class PollOptions extends StatelessWidget {
+  const PollOptions(this.quiz, {super.key, required this.picked, required this.onPick});
+  final Quiz quiz;
+  final int? picked;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, text) in quiz.options.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _Option(
+              text: text,
+              right: picked != null && i == quiz.answer,
+              wrong: picked == i && i != quiz.answer,
+              faded: picked != null && i != quiz.answer && i != picked,
+              onTap: picked == null ? () => onPick(i) : null,
+            ),
+          ),
+      ]);
 }
 
 class _Option extends StatelessWidget {

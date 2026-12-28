@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
-import '../core/post.dart';
 import 'app_scope.dart';
 import 'feed_screen.dart' show EmptyMessage, FeedBand;
-import 'post_card.dart';
-import 'reel_card.dart';
+import 'picture_card.dart';
 
 /// Posts and reels the reader bookmarked (🔖), newest first. Reloads when the library changes.
 class SavedScreen extends StatefulWidget {
@@ -61,7 +59,7 @@ class _SavedScreenState extends State<SavedScreen> {
             padding: const EdgeInsets.only(bottom: 24),
             itemCount: items.length,
             separatorBuilder: (_, _) => const FeedBand(),
-            itemBuilder: (context, i) => items[i].post.kind == PostKind.reel ? ReelCard(items[i]) : PostCard(items[i]),
+            itemBuilder: (context, i) => cardOf(items[i]),
           );
         },
       ),

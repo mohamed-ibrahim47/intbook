@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/chapter_names.dart';
 import '../core/concept_map.dart';
 import '../core/cost.dart';
+import '../core/figure_match.dart';
 import '../core/map_model.dart';
 import '../core/ordering.dart';
 import '../core/post.dart';
@@ -16,6 +19,7 @@ import '../engine/language.dart';
 import '../engine/provider.dart';
 import '../engine/regenerator.dart';
 import '../engine/quota.dart';
+import 'book_figures.dart';
 import 'book_importer.dart';
 import 'fill_lease.dart';
 import '../sync/github.dart';
@@ -23,6 +27,7 @@ import '../sync/github_config.dart';
 import 'library_archive.dart';
 import 'narrator.dart';
 import 'natural_voice.dart';
+import 'picture_maker.dart';
 import 'speech_maker.dart';
 import 'services.dart';
 
@@ -147,6 +152,9 @@ const lowPosts = 15, lowReels = 4;
 /// Unread posts / reels kept ready, and the most kept for a reader who scrolls without stopping.
 const stockPosts = 20, stockReels = 5, maxStockPosts = 60, maxStockReels = 15;
 
+/// Unread pictures of the books kept ready.
+const stockPictures = 15;
+
 /// Design §5.8: dark by default; light swaps it; system follows the phone.
 enum ThemeChoice { system, dark, light }
 
@@ -179,6 +187,11 @@ class AppState extends ChangeNotifier {
   List<FeedItem> feed = const [];
   List<BookRow> books = const [];
   List<FeedItem> reels = const [];
+
+  /// The books' own pictures as posts and guesses, mixed into the feed. The ones made into reels are in [reels].
+  /// Apart from [feed], so they never look like lessons in stock.
+  List<FeedItem> pictures = const [];
+  int pictureStock = stockPictures;
 
   /// What the next posts will be about, ready the moment a chapter is read (no AI request).
   List<ComingUp> comingUp = const [];
@@ -262,6 +275,103 @@ class AppState extends ChangeNotifier {
   final _gone = <String>{};
   final _pageLabels = <String, String>{};
 
+  /// The books' own figures by post; null: looked at, and there is none.
+  final figures = <String, PostFigure?>{};
+  final _drawnFigures = <String, PostFigure?>{};
+  final _figureQueue = <String, FeedItem>{};
+  bool _figuresLoaded = false, _findingFigures = false;
+  late final BookFigures? _bookFigures = services.figureCutter == null
+      ? null
+      : BookFigures(repo: services.repo, dir: services.figuresDir, cutter: services.figureCutter!);
+
+  /// The figure under [post]. A post keeps the look it had when it first came on screen, so nothing moves under
+  /// the reader: a figure found a moment too late shows after the next pull or start.
+  PostFigure? figureOf(Post post) => post.picture != null ? figures[post.id] : _drawnFigures.putIfAbsent(post.id, () => figures[post.id]);
+
+  late final PictureMaker? _pictureMaker =
+      _bookFigures == null ? null : PictureMaker(repo: services.repo, figures: _bookFigures, now: services.now);
+
+  /// Whether the books are being looked through for figures and pictures right now.
+  @visibleForTesting
+  bool get findingPictures => _findingFigures;
+
+  /// Looks for the figures of [items], then makes posts of other pictures: behind everything else, one at a time.
+  Future<void> _findFigures(List<FeedItem> items) async {
+    if (_bookFigures == null) return;
+    for (final f in items) {
+      if ((takesFigure(f.post) || f.post.picture != null) && !figures.containsKey(f.post.id)) _figureQueue[f.post.id] = f;
+    }
+    if (_findingFigures) return;
+    _findingFigures = true;
+    try {
+      while (!_disposed) {
+        if (_figureQueue.isNotEmpty) {
+          await _findFigure(_figureQueue.remove(_figureQueue.keys.first)!);
+        } else if (!await _makePictures()) {
+          break;
+        }
+      }
+    } on Object {
+      // Pictures are an extra: without them everything else works, and the next refresh tries again.
+    } finally {
+      _findingFigures = false;
+      await services.figureCutter!.close();
+    }
+  }
+
+  Future<void> _findFigure(FeedItem item) async {
+    final id = item.post.id;
+    try {
+      final path = await bookFile(item.post.bookId);
+      if (path == null) return;
+      figures[id] = await _bookFigures!.find(item.post, item.conceptName, path, taken: _shownPictures());
+      if (figures[id] == null) return;
+      item.post.picture == null ? notifyListeners() : await refresh(); // a picture post shows only with its picture
+    } on Object {
+      figures[id] = null; // no picture this time; nothing was written down, so the next start tries again
+    }
+  }
+
+  Set<String> _shownPictures() => {for (final f in figures.values) ?f?.path};
+
+  /// What was there when no picture was left, so it is not looked through again until something changes.
+  String? _picturesDone;
+
+  /// Fills the stock of pictures. True when it stopped for a figure someone waits for.
+  Future<bool> _makePictures() async {
+    int unread() => [...pictures, ...reels].where((f) => f.post.kind == PostKind.figure && !f.seen).length;
+    final active = {for (final b in books) if (!b.paused) b.id};
+    final key = '${threadSizes.length} ${active.join(' ')}';
+    var ready = unread();
+    if (ready >= pictureStock || key == _picturesDone) return false;
+    var made = 0;
+    final left = await _pictureMaker!.make(
+      first: [for (final f in feed) if (!f.seen) f.post.conceptId],
+      books: active,
+      file: bookFile,
+      taken: _shownPictures,
+      goOn: () => !_disposed && _figureQueue.isEmpty && ready < pictureStock,
+      onMade: (post, figure) async {
+        figures[post.id] = figure;
+        ready++;
+        if (made++ % 4 == 0) await refresh(); // a reload each time would be too much
+      },
+    );
+    if (made > 0) await refresh();
+    if (!left) _picturesDone = key;
+    return _figureQueue.isNotEmpty;
+  }
+
+  /// The book's own file on this phone, or null when it is gone.
+  Future<String?> bookFile(String bookId) async {
+    final stored = await services.repo.bookFile(bookId);
+    if (stored == null) return null;
+    return [stored, p.join(services.booksDir.path, p.basename(stored))].where((f) => File(f).existsSync()).firstOrNull;
+  }
+
+  /// How a page is called in the book: "p. 112", "§ Leaders".
+  Future<String> pageName(String bookId, int unit) async => place((await services.repo.unit(bookId, unit))?.label ?? '');
+
   @override
   void dispose() {
     _disposed = true;
@@ -314,7 +424,12 @@ class AppState extends ChangeNotifier {
     final saved = await repo.savedPostIds();
     final got = await repo.gotIds();
     final read = await repo.seenTimes();
+    final guesses = await repo.settingsUnder('guess:');
     knowsGotIt = got.isNotEmpty;
+    if (!_figuresLoaded && _bookFigures != null) {
+      _figuresLoaded = true;
+      figures.addAll(await _bookFigures.known());
+    }
     threadSizes = await repo.threadSizes();
     Future<FeedItem> item(Post p, {bool seen = false}) async => FeedItem(
           post: p,
@@ -325,6 +440,7 @@ class AppState extends ChangeNotifier {
           seen: seen,
           gotIt: got.contains(p.id),
           others: _others(p),
+          answered: int.tryParse(guesses[p.id] ?? ''),
           readAt: p.kind == PostKind.quiz ? read[p.conceptId] : null,
         );
     // Items already on screen keep their place, seen or not: a post never vanishes while it is
@@ -352,7 +468,13 @@ class AppState extends ChangeNotifier {
     final theme = await repo.setting('theme');
     themeChoice = ThemeChoice.values.where((t) => t.name == theme).firstOrNull ?? ThemeChoice.dark;
     feed = await merge(feed, await repo.readyPosts(kinds: [...feedKinds, if (historyMode) PostKind.history], limit: 60));
-    reels = await merge(reels, await repo.readyPosts(kinds: const [PostKind.reel], limit: 30));
+    final drawn = _bookFigures == null ? const <Post>[] : await repo.readyPosts(kinds: const [PostKind.figure], limit: 60);
+    final shown = drawn.where((p) => figures[p.id] != null);
+    pictures = await merge(pictures, [for (final p in shown) if (p.scenes.isEmpty) p]);
+    reels = await merge(
+        reels,
+        [...await repo.readyPosts(kinds: const [PostKind.reel], limit: 30), for (final p in shown) if (p.scenes.isNotEmpty) p]
+          ..sort((a, b) => a.createdAt != b.createdAt ? a.createdAt.compareTo(b.createdAt) : a.id.compareTo(b.id)));
     reelsMuted = await repo.setting('reels.muted') == '1';
     await _rebuildMap(map: map, books: rows);
     comingUp = claudeCode ? const [] : await _comingUp(map, active);
@@ -374,7 +496,10 @@ class AppState extends ChangeNotifier {
       checks = [...kept, ...waiting];
     }
     quotaLine = await _quotaLine();
+    // Picture posts whose image is not on this phone (the library came from another one).
+    final lost = [for (final p in drawn) if (active.containsKey(p.bookId) && !figures.containsKey(p.id)) await item(p)];
     notifyListeners();
+    unawaited(_findFigures([...feed, ...lost]));
   }
 
   Future<List<ComingUp>> _comingUp(ConceptMap map, Map<String, String> active) async {
@@ -445,7 +570,7 @@ class AppState extends ChangeNotifier {
   Future<String> _pages(Post p) async => _pageLabels[p.id] ??= await _pageLabel(p);
 
   Future<String> _pageLabel(Post p) async {
-    final units = {for (final c in p.citations) c.unit}.toList()..sort();
+    final units = p.picture != null ? [p.picture!.unit] : ({for (final c in p.citations) c.unit}.toList()..sort());
     if (units.isEmpty) return '';
     final first = (await services.repo.unit(p.bookId, units.first))?.label ?? '';
     final last = (await services.repo.unit(p.bookId, units.last))?.label ?? '';
@@ -487,7 +612,7 @@ class AppState extends ChangeNotifier {
   }
 
   FeedBlock get block {
-    if (feed.isNotEmpty || checks.isNotEmpty) return FeedBlock.none;
+    if (feed.isNotEmpty || checks.isNotEmpty || pictures.isNotEmpty) return FeedBlock.none;
     if (!hasProvider) return FeedBlock.noProvider;
     final active = books.where((b) => !b.paused).toList();
     if (active.isEmpty) return FeedBlock.noBooks;
@@ -602,7 +727,8 @@ class AppState extends ChangeNotifier {
     }).catchError((Object _) {}));
   }
 
-  int _unread(List<FeedItem> items) => items.where((f) => !f.seen).length;
+  /// What the AI wrote and nobody has read yet.
+  int _unread(List<FeedItem> items) => items.where((f) => !f.seen && f.post.kind != PostKind.figure).length;
   bool get _low => _unread(feed) < lowPosts || _unread(reels) < lowReels;
 
   /// Whether writing more now could help: not while a retry is waiting for a server that just failed, not
@@ -752,6 +878,7 @@ class AppState extends ChangeNotifier {
     List<FeedItem> mark(List<FeedItem> list) => [for (final f in list) f.post.id == postId ? f.copyWith(gotIt: on, seen: on ? true : null) : f];
     feed = mark(feed);
     reels = mark(reels);
+    pictures = mark(pictures);
     notifyListeners();
     await services.repo.setGotIt(postId, on);
     if (on) await services.repo.markPostSeen(postId, at: services.now());
@@ -763,11 +890,13 @@ class AppState extends ChangeNotifier {
   /// behind it, since it can take many minutes; only a sync with Claude Code, which is short and is what the
   /// reader pulled for, is waited for.
   Future<void> pull() async {
-    _gone.addAll([for (final f in feed) if (f.seen) f.post.id]);
+    _gone.addAll([for (final f in [...feed, ...pictures]) if (f.seen) f.post.id]);
     feed = [for (final f in feed) if (!f.seen) f];
+    pictures = [for (final f in pictures) if (!f.seen) f];
     checks = [for (final c in checks) if (c.answered == null) c];
     _answers.clear();
     _nextChecks.clear();
+    _drawnFigures.clear();
     _loadChecks = true;
     final writing = fill();
     if (claudeCode) await writing;
@@ -798,8 +927,8 @@ class AppState extends ChangeNotifier {
     final titles = {for (final b in await repo.books()) b.id: b.title};
     final map = await repo.loadMap();
     final statuses = await repo.postStatuses(posts.map((p) => p.id));
-    final saved = await repo.savedPostIds(), got = await repo.gotIds();
-    return [
+    final saved = await repo.savedPostIds(), got = await repo.gotIds(), guesses = await repo.settingsUnder('guess:');
+    final items = [
       for (final p in posts)
         if (titles.containsKey(p.bookId))
           FeedItem(
@@ -811,8 +940,11 @@ class AppState extends ChangeNotifier {
             seen: statuses[p.id] == 'seen',
             gotIt: got.contains(p.id),
             others: _others(p),
+            answered: int.tryParse(guesses[p.id] ?? ''),
           )
     ];
+    unawaited(_findFigures(items));
+    return items;
   }
 
   /// Puts a reel that is not in the Reels tab (an old one, from Saved or a thread) in its list, so it can play.
@@ -834,6 +966,21 @@ class AppState extends ChangeNotifier {
 
   /// Takes an answer out of its thread.
   Future<void> removeAnswer(String postId) async {
+    await services.repo.dropPost(postId);
+    await refresh();
+  }
+
+  /// "What does this picture show?" was answered; only the first answer counts. It is no quick check: knowing a
+  /// caption again doesn't show that the idea stuck.
+  Future<void> answerGuess(String postId, int option) async {
+    final repo = services.repo;
+    if (await repo.setting('guess:$postId') != null) return;
+    await repo.setSetting('guess:$postId', '$option');
+    await markSeen(postId);
+  }
+
+  /// Takes a picture of a book out of the app for good.
+  Future<void> hidePicture(String postId) async {
     await services.repo.dropPost(postId);
     await refresh();
   }
@@ -965,11 +1112,18 @@ class AppState extends ChangeNotifier {
     // Nothing on screen belongs to the old library any more.
     feed = [];
     reels = [];
+    pictures = [];
     checks = [];
+    _picturesDone = null;
+    _pictureMaker?.forget();
     _answers.clear();
     _nextChecks.clear();
     _gone.clear();
     _pageLabels.clear();
+    figures.clear();
+    _drawnFigures.clear();
+    _figureQueue.clear();
+    _figuresLoaded = false;
     _loadChecks = true;
     _mapKey = null;
     mapBook = null;

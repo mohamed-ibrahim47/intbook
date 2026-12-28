@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intbook/core/book_pictures.dart';
 import 'package:intbook/core/feed_pack.dart';
 import 'package:intbook/core/post.dart';
 import 'package:intbook/core/text_unit.dart';
@@ -154,6 +155,18 @@ void main() {
       expect(pushed('state/flags.json')['rejected'], [
         {'postId': 'k:follower#text', 'conceptId': 'k:follower', 'kind': 'text', 'reason': 'quote'}
       ]);
+    });
+
+    test('a picture post in a pack is refused: only this phone makes those, from the book itself', () async {
+      remote.put('main', 'books/k/map.json', mapJson('k'));
+      final p = post('k', 'leader', [1], kind: PostKind.figure);
+      final picture = Post(id: p.id, conceptId: p.conceptId, bookId: 'k', kind: p.kind, language: 'en', source: p.source, citations: p.citations, title: 't', body: '',
+          picture: const BookPicture(unit: 1, type: PictureType.figure, number: '1-1'), createdAt: p.createdAt);
+      remote.put('main', 'feed/a.json', postsFileToJson('a', [picture]));
+      final r = await sync.pull();
+      expect((r.imported, r.rejected), (0, 1));
+      expect(r.errors, isEmpty);
+      expect(await repo.readyPosts(kinds: const [PostKind.figure]), isEmpty);
     });
 
     test('a broken pack and a newer-schema pack are skipped with errors, others import, nothing retried', () async {

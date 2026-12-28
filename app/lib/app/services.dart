@@ -14,6 +14,7 @@ import '../engine/gemini_provider.dart';
 import '../engine/prompts.dart';
 import '../engine/provider.dart';
 import '../engine/quota.dart';
+import '../import/figure_cutter.dart';
 import '../sync/github.dart';
 import '../sync/github_config.dart';
 import '../sync/library_sync.dart';
@@ -33,12 +34,15 @@ class AppServices {
     Directory? booksDir,
     Directory? voiceDir,
     Directory? speechCache,
+    Directory? figuresDir,
+    this.figureCutter,
     DateTime Function()? now,
     this.githubClientId = defaultGithubClientId,
     Future<Map<String, String>> Function()? loadTemplate,
   })  : booksDir = booksDir ?? Directory.systemTemp,
         voiceDir = voiceDir ?? Directory(p.join(Directory.systemTemp.path, 'intbook-no-voice')),
         speechCache = speechCache ?? Directory(p.join(Directory.systemTemp.path, 'intbook-no-speech')),
+        figuresDir = figuresDir ?? Directory(p.join(Directory.systemTemp.path, 'intbook-no-figures')),
         now = now ?? DateTime.now,
         loadTemplate = loadTemplate ?? _bundledTemplate;
 
@@ -58,6 +62,10 @@ class AppServices {
 
   /// Where the downloaded reel voice lives, and the scenes it has read lately.
   final Directory voiceDir, speechCache;
+
+  /// Figures cut out of the books, and what cuts them (null: posts show none).
+  final Directory figuresDir;
+  final FigureCutter? figureCutter;
   final DateTime Function() now;
 
   /// The GitHub OAuth App's public client id; empty → Claude Code mode "Needs setup at release".
@@ -99,6 +107,8 @@ class AppServices {
       booksDir: books,
       voiceDir: Directory(p.join((await getApplicationSupportDirectory()).path, 'voice')),
       speechCache: Directory(p.join((await getTemporaryDirectory()).path, 'speech')),
+      figuresDir: Directory(p.join((await getApplicationSupportDirectory()).path, 'figures')),
+      figureCutter: BookFigureCutter(),
     );
   }
 

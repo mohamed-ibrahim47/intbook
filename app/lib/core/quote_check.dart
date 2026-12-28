@@ -28,3 +28,20 @@ bool allQuotesFound(List<Citation> cs, TextUnit? Function(String bookId, int ind
   }
   return true;
 }
+
+/// Where [quote] stands in [text], through line breaks, hyphens and ligatures; null when it doesn't.
+({int start, int end})? locateQuote(String text, String quote) {
+  final wanted = compactForMatch(quote);
+  if (wanted.isEmpty) return null;
+  final compact = StringBuffer();
+  final from = <int>[]; // for each character of the compact text, its place in [text]
+  for (var i = 0; i < text.length; i++) {
+    final c = compactForMatch(text[i]);
+    compact.write(c);
+    for (var k = 0; k < c.length; k++) {
+      from.add(i);
+    }
+  }
+  final at = compact.toString().indexOf(wanted);
+  return at < 0 ? null : (start: from[at], end: from[at + wanted.length - 1] + 1);
+}

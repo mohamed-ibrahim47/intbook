@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_state.dart';
+import '../core/book_pictures.dart';
 import '../core/post.dart';
 import '../engine/more_writer.dart' show angleLabels;
 import 'app_scope.dart';
+import 'book_page_screen.dart';
 import 'diagram_view.dart';
 import 'flag_dialog.dart';
 import 'post_style.dart';
@@ -56,8 +58,15 @@ class Pill extends StatelessWidget {
   }
 }
 
+String pictureName(PictureType t) => switch (t) { PictureType.figure => 'Figure', PictureType.table => 'Table', PictureType.code => 'Code' };
+
 /// The label a post carries, or null for a plain lesson.
-String? pillOf(Post p) => p.kind == PostKind.quiz ? 'Quick check' : (p.adds ? 'What this book adds' : angleLabels[p.angle]);
+String? pillOf(Post p) => switch (p.kind) {
+      PostKind.quiz => 'Quick check',
+      PostKind.figure when p.quiz != null => 'Guess',
+      PostKind.figure => pictureName(p.picture!.type),
+      _ => p.adds ? 'What this book adds' : angleLabels[p.angle],
+    };
 
 /// Who posted: picture, book, then the idea and its page. [note] replaces the idea.
 class PostHeader extends StatelessWidget {
@@ -70,6 +79,7 @@ class PostHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final p = item.post;
     final pill = pillOf(p);
+    final muted = theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final sub = note ?? [item.conceptName, item.pages].where((s) => s.isNotEmpty).join(' · ');
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(feedSide, 12, 4, 0),
@@ -77,20 +87,61 @@ class PostHeader extends StatelessWidget {
         BookAvatar(item),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: OpensPage(item, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.kind == PostKind.history ? 'History' : item.bookTitle,
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
               if (pill != null) Pill(pill),
-              if (sub.isNotEmpty)
-                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              if (sub.isNotEmpty) note == null ? PlaceLine(item, name: item.conceptName) : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
             ]),
-          ]),
+          ])),
         ),
         PostMenu(item),
       ]),
     );
+  }
+}
+
+/// Whether the header may lead to the post's page: the page of a question answers it.
+bool _opensPage(FeedItem item) => item.pages.isNotEmpty && pageOpens(item);
+
+/// Whether the book may be opened at this post: there is a page, and it gives no answer away.
+bool pageOpens(FeedItem item) => (item.post.citations.isNotEmpty || item.post.picture != null) && (item.post.quiz == null || item.answered != null);
+
+/// Makes everything around the page number open that page too: the number alone is small for a thumb.
+class OpensPage extends StatelessWidget {
+  const OpensPage(this.item, {super.key, required this.child});
+  final FeedItem item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _opensPage(item)
+      ? GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true, onTap: () => openBookPage(context, item), child: child)
+      : child;
+}
+
+/// "Leader replica · p. 112": a tap opens that page of the book.
+class PlaceLine extends StatelessWidget {
+  const PlaceLine(this.item, {super.key, required this.name});
+  final FeedItem item;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final opens = _opensPage(item);
+    final line = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: name.isEmpty || item.pages.isEmpty ? name : '$name · '),
+        if (item.pages.isNotEmpty) TextSpan(text: item.pages, style: opens ? TextStyle(color: theme.colorScheme.primary) : null),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
+    if (!opens) return line;
+    return Semantics(button: true, hint: 'Opens this page of the book', child: InkWell(onTap: () => openBookPage(context, item), child: line));
   }
 }
 
@@ -115,8 +166,11 @@ class PostMenu extends StatelessWidget {
           entry(item.saved ? Icons.bookmark : Icons.bookmark_border, item.saved ? 'Remove from saved' : 'Save', () => state.toggleSave(p.id)),
           entry(Icons.ios_share, 'Share', () => shareText(postAsText(item))),
         ],
+        if (p.kind == PostKind.figure ? pageOpens(item) : p.citations.isNotEmpty) entry(Icons.menu_book_outlined, 'Open the page in the book', () => openBookPage(context, item)),
         if (p.kind == PostKind.answer)
           entry(Icons.delete_outline, 'Remove', () => state.removeAnswer(p.id))
+        else if (p.kind == PostKind.figure)
+          entry(Icons.visibility_off_outlined, 'Hide this picture', () => state.hidePicture(p.id)) // the book's own: nothing to rewrite
         else
           entry(Icons.report_outlined, 'This is wrong', () => showFlagDialog(context, p.id)),
       ],
@@ -190,9 +244,12 @@ class ThreadLink extends StatelessWidget {
 
 /// A picture made of words or boxes: rounded, coloured, white on dark in both themes.
 class ColourCard extends StatelessWidget {
-  const ColourCard({super.key, required this.colour, required this.child, this.padding = const EdgeInsets.all(20), this.minHeight = 0});
+  const ColourCard({super.key, required this.colour, required this.child, this.padding = const EdgeInsets.all(20), this.minHeight = 0, this.top});
   final Color colour;
   final Widget child;
+
+  /// Goes edge to edge above [child]; the card is then as tall as it needs.
+  final Widget? top;
   final EdgeInsets padding;
   final double minHeight;
 
@@ -205,7 +262,10 @@ class ColourCard extends StatelessWidget {
             color: colour,
             borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
-            child: Container(constraints: BoxConstraints(minHeight: minHeight), padding: padding, child: child),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              ?top,
+              Container(constraints: BoxConstraints(minHeight: top == null ? minHeight : 0), padding: padding, child: child),
+            ]),
           ),
         ),
       );

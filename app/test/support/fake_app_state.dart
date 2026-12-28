@@ -19,6 +19,7 @@ class FakeAppState extends AppState {
       {List<FeedItem> feed = const [],
       List<FeedItem> reels = const [],
       List<FeedItem> checks = const [],
+      List<FeedItem> pictures = const [],
       List<BookRow> books = const [],
       MapModel? map,
       bool provider = true,
@@ -28,6 +29,7 @@ class FakeAppState extends AppState {
     this.feed = List.of(feed);
     this.checks = List.of(checks);
     this.reels = List.of(reels);
+    this.pictures = List.of(pictures);
     this.books = List.of(books);
     hasProvider = provider;
     quotaLine = 'Today 14 / 520 free requests';
@@ -89,6 +91,13 @@ class FakeAppState extends AppState {
     notifyListeners();
   }
 
+  /// The books' files, and what their pages are called.
+  final files = <String, String>{};
+  @override
+  Future<String?> bookFile(String bookId) async => files[bookId];
+  @override
+  Future<String> pageName(String bookId, int unit) async => 'p. ${unit + 109}';
+
   @override
   Future<void> pull() async => calls.add('pull');
 
@@ -106,6 +115,20 @@ class FakeAppState extends AppState {
       for (final c in checks)
         c.post.id == postId ? c.copyWith(answered: option) : c
     ];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> answerGuess(String postId, int option) async {
+    calls.add('guess $postId $option');
+    pictures = [for (final f in pictures) f.post.id == postId ? f.copyWith(answered: option) : f];
+    notifyListeners();
+  }
+
+  @override
+  Future<void> hidePicture(String postId) async {
+    calls.add('hide $postId');
+    pictures = [for (final f in pictures) if (f.post.id != postId) f];
     notifyListeners();
   }
 

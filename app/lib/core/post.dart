@@ -3,11 +3,14 @@ library;
 
 import 'dart:convert';
 
+import 'book_pictures.dart';
 import 'feed_pack.dart';
 import 'text_unit.dart';
 
 /// [answer]: the book's answer to a question the reader asked (title = the question); only in its thread.
-enum PostKind { text, carousel, quiz, reel, history, answer }
+/// [figure]: a picture of the book with the book's own words, made on the phone. With a quiz it is a guess, with
+/// scenes a reel; it stays one kind, so it never counts as a lesson or a reel the AI has written.
+enum PostKind { text, carousel, quiz, reel, history, answer, figure }
 
 enum SourceLabel { book, web, general }
 
@@ -161,6 +164,12 @@ class NewerNote with _JsonEquality {
   Map<String, Object?> toJson() => {'text': text, if (url != null) 'url': url};
 }
 
+BookPicture _picture(Map j) {
+  final unit = j['unit'];
+  if (unit is! int) throw FeedPackError('picture unit must be a number');
+  return BookPicture(unit: unit, type: _enum(PictureType.values, j['type'], 'picture type'), number: _str(j, 'number'));
+}
+
 class Post with _JsonEquality {
   const Post({
     required this.id,
@@ -180,6 +189,7 @@ class Post with _JsonEquality {
     this.angle,
     this.links = const [],
     this.newer,
+    this.picture,
     required this.createdAt,
   });
 
@@ -210,6 +220,9 @@ class Post with _JsonEquality {
   /// History posts: the web pages behind the answer (empty → 💭 general knowledge).
   final List<WebSource> links;
   final NewerNote? newer;
+
+  /// Figure posts: which picture of the book this is.
+  final BookPicture? picture;
   final DateTime createdAt;
 
   factory Post.fromJson(Map j) {
@@ -225,6 +238,7 @@ class Post with _JsonEquality {
     if (kind == PostKind.carousel && slides.length < 2) throw FeedPackError('a carousel needs at least 2 slides');
     if (kind == PostKind.reel && scenes.isEmpty) throw FeedPackError('a reel needs scenes');
     if (kind == PostKind.quiz && quiz == null) throw FeedPackError('a quick check needs its quiz');
+    if (kind == PostKind.figure && j['picture'] is! Map) throw FeedPackError('a figure post needs its picture');
     final created = DateTime.tryParse(_str(j, 'createdAt'));
     if (created == null) throw FeedPackError('createdAt is not a date');
     return Post(
@@ -245,6 +259,7 @@ class Post with _JsonEquality {
       angle: j['angle'] is String ? j['angle'] as String : null,
       links: [for (final l in _list(j['links'], 'links')) WebSource.fromJson(l)],
       newer: j['newer'] is Map ? NewerNote.fromJson(j['newer'] as Map) : null,
+      picture: j['picture'] is Map ? _picture(j['picture'] as Map) : null,
       createdAt: created.toUtc(),
     );
   }
@@ -268,6 +283,7 @@ class Post with _JsonEquality {
         if (angle != null) 'angle': angle,
         if (links.isNotEmpty) 'links': [for (final l in links) l.toJson()],
         if (newer != null) 'newer': newer!.toJson(),
+        if (picture case final p?) 'picture': {'unit': p.unit, 'type': p.type.name, 'number': p.number},
         'createdAt': createdAt.toUtc().toIso8601String(),
       };
 

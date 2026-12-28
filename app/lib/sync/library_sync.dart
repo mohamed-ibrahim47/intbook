@@ -213,6 +213,7 @@ class LibrarySync {
   /// Why a post can't be shown, or null. Book posts must cite their pages; history cards cite the web.
   Future<String?> _problem(Post p, bool known) async {
     if (!known) return 'concept';
+    if (p.kind == PostKind.figure) return 'kind'; // only this phone makes those, from the book itself
     if (p.kind == PostKind.history) return null;
     final units = <(String, int), TextUnit?>{};
     for (final c in p.citations) {

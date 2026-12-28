@@ -8,6 +8,7 @@ Uint8List buildEpub({
   required String title,
   required List<(String chapterTitle, String xhtmlBody)> chapters,
   bool useNcx = false,
+  Map<String, List<int>> images = const {},
 }) {
   final arc = Archive();
   void add(String name, String content) {
@@ -40,6 +41,7 @@ Uint8List buildEpub({
     add('OEBPS/nav.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" '
         'xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>$navLinks</ol></nav></body></html>');
   }
+  images.forEach((name, bytes) => arc.addFile(ArchiveFile('OEBPS/$name', bytes.length, bytes)));
   add('OEBPS/content.opf', '''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>$title</dc:title></metadata>

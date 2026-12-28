@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/reel_player.dart' show readingTime;
 import 'app_scope.dart';
+import 'picture_card.dart';
 import 'post_card.dart' show PostDirection;
 import 'post_parts.dart';
 import 'post_style.dart';
@@ -42,6 +43,7 @@ class ReelTile extends StatelessWidget {
     final time = item.post.scenes.fold(Duration.zero, (a, s) => a + readingTime(s.narration));
     final length = time.inSeconds < 60 ? '${time.inSeconds} s' : '${time.inMinutes} min ${time.inSeconds % 60} s';
     final about = [item.seen ? 'Watched' : 'Reel', length, if (!AppScope.of(context).reelsMuted) 'with voice'].join(' · ');
+    final figure = item.post.picture == null ? null : AppScope.of(context).figureOf(item.post);
     return Semantics(
       button: true,
       label: 'Play the reel',
@@ -50,10 +52,12 @@ class ReelTile extends StatelessWidget {
         child: ColourCard(
           colour: cardIndigo,
           minHeight: 190,
+          top: figure == null ? null : IgnorePointer(child: PictureFrame(figure, maxHeight: 240)),
           child: Builder(
             builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(item.post.title, style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: 26, height: 1.2, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 28),
+              Text(item.post.title,
+                  style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontSize: figure == null ? 26 : 20, height: 1.2, fontWeight: FontWeight.w800)),
+              SizedBox(height: figure == null ? 28 : 12),
               Row(children: [
                 Expanded(child: Text(about, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600))),
                 Container(

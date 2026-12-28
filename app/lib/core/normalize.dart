@@ -3,6 +3,9 @@ library;
 
 final _lineBreakHyphen = RegExp(r'(\p{L})[-‐]\s*\r?\n\s*(\p{L})', unicode: true);
 final _whitespace = RegExp(r'\s+');
+
+/// The soft hyphen, and what some PDFs put in the place of a hyphen at a line end.
+final _oddHyphens = RegExp('[\u00AD\u0002\uFFFE]');
 const _ligatures = {'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl'};
 const _punctuation = {'‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-'};
 
@@ -10,7 +13,7 @@ const _punctuation = {'‘': "'", '’': "'", '“': '"', '”': '"', '–': '-'
 /// break (ASCII `-` or O'Reilly's U+2010), drops soft hyphens, expands ligatures,
 /// straightens quotes and dashes, collapses whitespace, lowercases, trims.
 String normalizeForMatch(String s) {
-  var t = s.replaceAll('­', '');
+  var t = s.replaceAll(_oddHyphens, '');
   t = t.replaceAllMapped(_lineBreakHyphen, (m) => '${m[1]}${m[2]}');
   _ligatures.forEach((k, v) => t = t.replaceAll(k, v));
   _punctuation.forEach((k, v) => t = t.replaceAll(k, v));

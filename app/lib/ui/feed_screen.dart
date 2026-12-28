@@ -5,6 +5,7 @@ import 'app_scope.dart';
 import 'feed_mix.dart';
 import 'fill_status.dart';
 import 'logo.dart';
+import 'picture_card.dart';
 import 'post_card.dart';
 import 'quiz_card.dart';
 import 'reel_card.dart';
@@ -28,13 +29,20 @@ class _FeedScreenState extends State<FeedScreen> {
     final posts = {for (final f in state.feed) f.post.id: f};
     final checks = {for (final c in state.checks) c.post.id: c};
     final reels = {for (final r in state.reels) r.post.id: r};
+    final pictures = {for (final f in state.pictures) f.post.id: f};
+    final ideas = {for (final f in [...state.feed, ...state.pictures]) f.post.id: f.post.conceptId};
+    // A picture reel waits until the lesson on its idea has been read, or is no longer in the feed.
+    final toRead = {for (final f in state.feed) if (!f.seen) f.post.conceptId};
     final slots = _mix.arrange(
       posts: posts.keys.toList(),
       checks: checks.keys.toList(),
       reels: reels.keys.toList(),
-      newReels: {for (final r in state.reels) if (!r.seen) r.post.id},
+      newReels: {for (final r in state.reels) if (!r.seen && !(r.post.picture != null && toRead.contains(r.post.conceptId))) r.post.id},
+      pictures: pictures.keys.toList(),
+      ideaOf: (id) => ideas[id],
       topicOf: (id) => state.topicOf(posts[id]!.post.conceptId)?.key,
     );
+    final left = slots.length - 1 - slots.lastIndexWhere((s) => s.kind == SlotKind.post); // pictures after the last post
     final tail = [if (hasFeedTail(state)) const FeedTail(key: ValueKey('tail')), ...comingUpList(context, state)];
 
     Widget slot(FeedSlot s) => switch (s.kind) {
@@ -42,8 +50,9 @@ class _FeedScreenState extends State<FeedScreen> {
               key: ValueKey(s.id),
               id: s.id,
               onSeen: () => state.markSeen(s.id),
-              child: PostCard(posts[s.id]!),
+              child: cardOf(posts[s.id]!),
             ),
+          SlotKind.picture => SeenTracker(key: ValueKey(s.id), id: s.id, onSeen: () => state.markSeen(s.id), child: cardOf(pictures[s.id]!)),
           SlotKind.check => QuizCard(checks[s.id]!, key: ValueKey(s.id)),
           SlotKind.reel => ReelCard(reels[s.id]!, key: ValueKey(s.id)),
           SlotKind.strip => TopicStrip(s.id, key: ValueKey('strip ${s.id}')),
@@ -71,8 +80,8 @@ class _FeedScreenState extends State<FeedScreen> {
         child: NotificationListener<ScrollUpdateNotification>(
           onNotification: (n) {
             // depth 0: the feed itself, not a carousel inside it.
-            // The "coming up" list after the posts is not something to run out of.
-            if (n.depth == 0 && n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 2500 + 130 * state.comingUp.length) state.nearEnd();
+            // The pictures and the "coming up" list after the last post are not something to run out of.
+            if (n.depth == 0 && n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 2500 + 130 * state.comingUp.length + 450 * left) state.nearEnd();
             return false;
           },
           child: slots.isEmpty

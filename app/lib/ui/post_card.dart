@@ -5,8 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../app/app_state.dart';
+import '../core/figure_match.dart';
 import '../core/post.dart';
 import 'app_scope.dart';
+import 'book_figure.dart';
 import 'diagram_view.dart';
 import 'markdown_lite.dart';
 import 'more_text.dart';
@@ -133,7 +135,9 @@ class PostBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = item.post;
-    final look = lookOf(p);
+    // The book's own figure goes before a drawing made for the post.
+    final figure = takesFigure(p) ? AppScope.of(context).figureOf(p) : null;
+    final look = lookOf(p, figure: figure != null);
     final split = look == PostLook.question ? splitQuestion(p.body) : null;
     Widget side(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: feedSide), child: child);
     final title = Text(p.title, style: theme.textTheme.titleMedium!.copyWith(fontSize: 19, height: 1.25, fontWeight: FontWeight.w700));
@@ -150,7 +154,10 @@ class PostBody extends StatelessWidget {
         const SizedBox(height: 12),
         DoubleTapGotIt(item, child: SlideCards(p.slides, colour: cardColour(p))),
       ],
-      if (p.diagram != null) ...[
+      if (figure != null) ...[
+        const SizedBox(height: 12),
+        DoubleTapGotIt(item, child: BookFigureCard(item, figure)),
+      ] else if (p.diagram != null) ...[
         const SizedBox(height: 12),
         DoubleTapGotIt(item, child: ColourCard(colour: cardColour(p), padding: const EdgeInsets.all(12), child: DiagramView(p.diagram!, height: 190))),
       ],

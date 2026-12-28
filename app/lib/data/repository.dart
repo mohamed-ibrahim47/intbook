@@ -92,6 +92,10 @@ class Repository {
     return rows.isEmpty ? bookId : rows.single['title'] as String;
   }
 
+  /// Where the book's own file is kept, or null for an unknown book.
+  Future<String?> bookFile(String bookId) async =>
+      (await db.query('books', columns: ['file_path'], where: 'id = ?', whereArgs: [bookId])).firstOrNull?['file_path'] as String?;
+
   Future<void> setBookStatus(String bookId, String status) =>
       db.update('books', {'status': status}, where: 'id = ?', whereArgs: [bookId]);
 
@@ -296,9 +300,10 @@ class Repository {
     return rows.single['n'] as int;
   }
 
-  /// Concepts that already have a post in any state but dropped (so they are not written twice).
+  /// Concepts that already have a post in any state but dropped (so they are not written twice). A picture of the
+  /// book teaches nothing by itself.
   Future<Set<String>> conceptsWithPosts() async {
-    final rows = await db.rawQuery("SELECT DISTINCT concept_id FROM posts WHERE status != 'dropped'");
+    final rows = await db.rawQuery("SELECT DISTINCT concept_id FROM posts WHERE status != 'dropped' AND kind != 'figure'");
     return {for (final r in rows) r['concept_id'] as String};
   }
 
@@ -318,11 +323,11 @@ class Repository {
   /// Titles already used for a concept's posts and reels, so follow-ups don't repeat them.
   Future<List<String>> postTitles(String conceptId) async => [
         for (final r in await db.query('posts',
-            columns: ['json'], where: "concept_id = ? AND kind != 'quiz' AND status != 'dropped'", whereArgs: [conceptId], orderBy: 'created_at'))
+            columns: ['json'], where: "concept_id = ? AND kind NOT IN ('quiz','figure') AND status != 'dropped'", whereArgs: [conceptId], orderBy: 'created_at'))
           (jsonDecode(r['json'] as String) as Map)['title'] as String? ?? ''
       ];
 
-  static const _threadKinds = "kind IN ('text','carousel','history','reel','answer') AND status IN ('ready','seen')";
+  static const _threadKinds = "kind IN ('text','carousel','history','reel','answer','figure') AND status IN ('ready','seen')";
 
   /// Everything written about one concept, oldest first: its lesson, follow-ups, reels and answers.
   Future<List<Post>> threadPosts(String conceptId) async => [
@@ -370,13 +375,25 @@ class Repository {
           (r['key'] as String).substring(prefix.length): r['value'] as String
       };
 
-  /// Marks a post seen; the first time its concept is seen, its quick check is scheduled.
+  /// The picture posts there are or were, and how many of them are guesses and reels.
+  Future<({Set<String> ids, int guesses, int reels})> picturePosts() async {
+    final rows = await db.rawQuery("SELECT id, json LIKE '%\"quiz\":%' AS guess, json LIKE '%\"scenes\":%' AS reel FROM posts WHERE kind = 'figure'");
+    return (
+      ids: {for (final r in rows) r['id'] as String},
+      guesses: rows.where((r) => r['guess'] == 1).length,
+      reels: rows.where((r) => r['reel'] == 1).length,
+    );
+  }
+
+  /// Marks a post seen; the first time its concept is seen, its quick check is scheduled. Looking at a picture is
+  /// not reading the lesson.
   Future<void> markPostSeen(String postId, {DateTime? at}) => db.transaction((tx) async {
         final when = (at ?? DateTime.now()).toUtc();
-        final rows = await tx.query('posts', columns: ['concept_id'], where: 'id = ?', whereArgs: [postId]);
+        final rows = await tx.query('posts', columns: ['concept_id', 'kind'], where: 'id = ?', whereArgs: [postId]);
         if (rows.isEmpty) return;
         final concept = rows.single['concept_id'];
         await tx.update('posts', {'status': 'seen'}, where: 'id = ?', whereArgs: [postId]);
+        if (rows.single['kind'] == PostKind.figure.name) return;
         await tx.insert('seen_concepts', {'concept_id': concept, 'at': when.toIso8601String()},
             conflictAlgorithm: ConflictAlgorithm.ignore);
         await tx.insert('quiz_state', {'concept_id': concept, 'box': 0, 'due': firstCheck(when).toIso8601String()},

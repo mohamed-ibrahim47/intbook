@@ -21,7 +21,39 @@ class EpubFormatException implements Exception {
 
 /// EPUB has no fixed pages: each spine document is a chapter, split into one unit per
 /// h1–h3 section, labelled `§ chapter › section`.
-ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) {
+ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) => _extract(bytes, bookId, null).book;
+
+/// A piece of a section as the book has it: some text, or a picture.
+class EpubPart {
+  const EpubPart.text(this.text) : image = null;
+  const EpubPart.image(Uint8List this.image) : text = '';
+  final String text;
+  final Uint8List? image;
+}
+
+/// Unit [unit] of the book (see [extractEpub]) with its pictures in place.
+List<EpubPart> epubSection(Uint8List bytes, int unit) {
+  final images = <String>[];
+  final (:book, :archive) = _extract(bytes, '', images);
+  if (unit < 0 || unit >= book.units.length) return const [];
+  final out = <EpubPart>[];
+  book.units[unit].text.splitMapJoin(_marker, onMatch: (m) {
+    final f = archive.findFile(images[int.parse(m[1]!)]);
+    if (f != null) out.add(EpubPart.image(Uint8List.fromList(f.content)));
+    return '';
+  }, onNonMatch: (t) {
+    if (t.trim().isNotEmpty) out.add(EpubPart.text(t.trim()));
+    return '';
+  });
+  return out;
+}
+
+/// Where a picture stands in a section's text; only written when pictures are asked for.
+final _marker = RegExp('\u0001(\\d+)\u0001');
+
+/// With [images], the units' text holds a [_marker] for each picture and [images] gets their paths. The units are
+/// the same either way.
+({ExtractedBook book, Archive archive}) _extract(Uint8List bytes, String bookId, List<String>? images) {
   final Archive arc;
   try {
     arc = ZipDecoder().decodeBytes(bytes);
@@ -73,11 +105,16 @@ ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) {
     final body = doc.body;
     if (body == null) continue;
     final tocTitle = tocTitles[path];
-    final sections = _sections(body, tocTitle);
+    final sections = _sections(body, tocTitle, images == null
+        ? null
+        : (src) {
+            images.add(p.posix.normalize(p.posix.join(p.posix.dirname(path), Uri.decodeComponent(src))));
+            return '\u0001${images.length - 1}\u0001';
+          });
     final firstHeading = sections.map((s) => s.heading).whereType<String>().firstOrNull;
     final names = [?tocTitle, ?sections.firstOrNull?.titleHeading, ?firstHeading];
     final chapterTitle = names.where((n) => !saysNothing(n)).firstOrNull ?? names.firstOrNull ?? 'Chapter ${chapters.length + 1}';
-    final kept = sections.where((s) => s.text.isNotEmpty).toList();
+    final kept = sections.where((s) => s.text.replaceAll(_marker, '').trim().isNotEmpty).toList();
     if (kept.isEmpty) continue;
     final index = chapters.length;
     final first = units.length;
@@ -92,12 +129,15 @@ ExtractedBook extractEpub(Uint8List bytes, {required String bookId}) {
     }
     chapters.add(Chapter(index: index, title: chapterTitle, firstUnit: first, lastUnit: units.length - 1));
   }
-  return ExtractedBook(
-    bookId: bookId,
-    title: (title == null || title.isEmpty) ? 'Untitled' : title,
-    format: 'epub',
-    units: units,
-    chapters: chapters,
+  return (
+    archive: arc,
+    book: ExtractedBook(
+      bookId: bookId,
+      title: (title == null || title.isEmpty) ? 'Untitled' : title,
+      format: 'epub',
+      units: units,
+      chapters: chapters,
+    ),
   );
 }
 
@@ -159,7 +199,7 @@ const _blocks = {
 /// Walks the body once: h1–h3 start sections, `pre` keeps its whitespace, other blocks end a line.
 /// The first heading, when no text precedes it and it matches the table-of-contents title
 /// (or, without one, is an h1), is the chapter's own title and starts nothing.
-List<_Section> _sections(dom.Element body, String? tocTitle) {
+List<_Section> _sections(dom.Element body, String? tocTitle, String Function(String src)? picture) {
   bool looksLikeTitle(String h, String tag) {
     if (tocTitle == null) return tag == 'h1';
     final a = normalizeForMatch(h), b = normalizeForMatch(tocTitle);
@@ -190,6 +230,11 @@ List<_Section> _sections(dom.Element body, String? tocTitle) {
         return;
       }
       sections.add(_Section(h));
+      return;
+    }
+    if (picture != null && (tag == 'img' || tag == 'image')) {
+      final src = node.attributes['src'] ?? node.attributes.entries.where((a) => '${a.key}'.endsWith('href')).firstOrNull?.value;
+      if (src != null) append('\n${picture(src)}\n');
       return;
     }
     if (tag == 'pre') {

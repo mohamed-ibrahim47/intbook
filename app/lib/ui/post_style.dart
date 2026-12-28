@@ -32,7 +32,8 @@ const _statementAngles = {'pitfall', 'why', 'scenario'};
 /// Longest title shown in large type.
 const maxStatement = 90;
 
-PostLook lookOf(Post p) {
+/// [figure]: a figure from the book stands under the text, so a plain lesson needs no large type.
+PostLook lookOf(Post p, {bool figure = false}) {
   if (p.kind == PostKind.carousel) return PostLook.slides;
   if (p.kind != PostKind.text) return PostLook.text;
   if (p.angle == 'recall' && splitQuestion(p.body) != null) return PostLook.question;
@@ -40,7 +41,7 @@ PostLook lookOf(Post p) {
   if (_statementAngles.contains(p.angle)) return PostLook.statement;
   // Every third lesson, so a run of new ideas doesn't look like a list.
   final plain = p.angle == null && !p.adds && !p.body.contains('```');
-  return plain && stableHash(p.id) % 3 == 0 ? PostLook.statement : PostLook.text;
+  return plain && !figure && stableHash(p.id) % 3 == 0 ? PostLook.statement : PostLook.text;
 }
 
 /// The colour of a post's card: amber warns, the others only tell posts apart.

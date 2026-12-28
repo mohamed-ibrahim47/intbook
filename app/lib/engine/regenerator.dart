@@ -38,7 +38,7 @@ class Regenerator {
   Future<RegenResult> regenerate(String postId, String note) async {
     try {
       final old = await repo.postById(postId);
-      if (old == null || old.kind == PostKind.history) return const RegenResult(fixed: false, message: noteSavedMessage);
+      if (old == null || old.kind == PostKind.history || old.kind == PostKind.figure) return const RegenResult(fixed: false, message: noteSavedMessage);
       final map = await repo.loadMap();
       final concept = map.concepts[old.conceptId];
       if (concept == null) return const RegenResult(fixed: false, message: noteSavedMessage);
