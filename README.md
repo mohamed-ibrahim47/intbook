@@ -43,6 +43,10 @@ The APK is signed with this certificate (SHA-256):
 
 - **Posts that cite the book.** Every book post quotes the page it comes from, and the app checks that
   each quote really appears on that page before showing the post.
+- **Your book's own pages and figures.** Tap a page number to open that page of your book with the quoted sentence
+  marked. The book's figures, tables and code examples appear in the feed as posts of their own, as "What does this
+  picture show?" questions, and as reels that read the book's words about them. They are cut out of your copy on the
+  phone, with no AI request.
 - **Learning order.** IntBook builds a concept map of each book, links the same idea across books,
   and writes posts for what you're ready for next.
 - **Reels.** Short slides read aloud in English or Arabic by a natural voice that runs on the phone

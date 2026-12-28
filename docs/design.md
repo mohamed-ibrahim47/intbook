@@ -207,6 +207,38 @@ Post kinds (mockup `post-types.html`; they look as in §5.8 "The feed"):
 Diagrams (carousels, reels) are a small JSON description (boxes, arrows, highlights, captions)
 rendered by Flutter — never generated images.
 
+**The book's own figures (user's pick, 2026-12-27).** A text post (a lesson, or a follow-up without its own large-type
+card) shows a figure of the pages it cites, on white with the book's caption; it takes the place of a drawing made for
+the post.
+- *Which one:* "Figure 5-3" stands within 120 characters of the quote; or within 300 and the caption shares a word with
+  the post; or the caption on a cited page speaks of the idea (two shared words, one of them from the idea's name). A
+  figure is shown by one post only.
+- *Cutting it out of a PDF:* from the caption the app goes up (or down, or sideways, if the caption stands on top or
+  beside) to the nearest paragraph and takes what is drawn there. If the edge of the cut would run through something, or
+  the page is a photograph, or there is only text, the post shows no picture: none is better than half of one.
+- *When:* behind everything else, one post at a time, once (setting `figure:<post>`; images in the app's own folder, not
+  in the export: they are cut again). No AI request, and nothing leaves the phone. A post on screen never changes: a
+  figure found too late shows after the next pull or start.
+- **The page itself:** a tap on the page number, on the figure, or "Open the page in the book" in the ⋯ menu opens the
+  PDF at that page with the quotes marked; an EPUB, which has no pages, opens the section with its pictures. A quick
+  check leads to its page only once it is answered.
+
+**Every picture of the book is a post (user's pick, 2026-12-28).** The figures above only decorate a lesson, so most
+pictures of a book would never appear. The app therefore also makes posts out of the pictures themselves: figures, and in
+PDFs also tables and code examples, that have a caption ("Figure 5-3.", "Table 4-1.", "Example 3-2").
+- *Three forms, mixed:* of every four pictures two are plain posts (the picture edge to edge, its caption as the title, the
+  book's own sentences about it in quotes), one is "What does this picture show?" with three captions of the same book, and
+  one is a reel that keeps the picture on screen while the voice reads those sentences. What can't be a question or a reel
+  becomes a plain post. All three are `PostKind.figure`, so they never count as lessons or reels when the app decides
+  whether to ask the AI for more, and a guess doesn't count for the spaced checks.
+- *Place:* one picture after every second post, never before the lesson on its idea. When the posts run out (quota, no key)
+  the pictures left follow at the end. Nothing already on screen moves.
+- *Left out:* pictures that can't be cut cleanly, tables and code over two pages or too tall to read on a phone, pictures a
+  lesson already shows, and pictures of ideas without a lesson.
+- *Words:* only the book's. No AI request, and nothing leaves the phone. The export holds the posts but not the images; the
+  other phone cuts them out of its copy of the book again. "This is wrong" makes no sense here; its place is taken by
+  "Hide this picture".
+
 ### 5.5 Tracking, spaced checks, and quota
 
 - **Seen:** a post on screen ≥ ~3 s (reels: ≥ 50% watched). ✓ Got it also marks seen; the post stays where it is.

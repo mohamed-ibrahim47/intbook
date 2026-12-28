@@ -168,6 +168,27 @@
 - 2026-12-27: **Website updated for build 7** (`gh-pages`, at the user's request): home page (feed, threads and Ask, natural
   voice, 56 MB, 64-bit, new pictures) and privacy policy (questions, notes on wrong posts, Hugging Face, the phone's
   speech engine, Share). When the app sends something new anywhere, the policy changes in the same release.
+- 2026-12-27: **Book pages and figures (build 8; tested together with build 9).** The user asked "the app
+  doesnt use images from books?"; design in `docs/design.md` §5.4. `core/figure_match.dart` (which figure),
+  `import/figure_finder.dart` (where it is on the page), `import/figure_cutter.dart` (PDFium and EPUB),
+  `app/book_figures.dart` (found once, kept), `ui/book_figure.dart`, `ui/book_page_screen.dart`.
+  `flutter test tool/figures_check.dart` draws a sheet of cut figures per book into `tool/out/figures`. Checked on
+  12 sampled pages of each of the user's 35 PDFs: 6 have no "Figure 1-2" captions and show none; in most of the other 29
+  nearly every figure comes out whole (about 0.2 s each on the PC); the weak ones are Fundamentals of Database Systems
+  (4 of 15) and UNIX Network Programming (7 of 17 and 3 of 15, Vol. 2 is a scan). Code listings and scanned pages are left
+  out on purpose. A line of text right above a figure can slip in now and then.
+- 2026-12-28: **Every picture of the book is a post (build 9; the public release is still build 7).** Build 8 still hid most pictures. The user picked "every picture is a post" + "guess the
+  picture" + "picture in a reel", mixed with the lessons. Design: `docs/design.md` §5.4 and
+  `docs/superpowers/specs/2026-12-28-picture-posts-design.md`. `import/table_finder.dart` (tables and code on a page),
+  `core/picture_posts.dart` (which form, question, title), `app/picture_maker.dart` (makes up to 15 ahead, notes what it
+  tried in `figure:fig:…`), `ui/picture_card.dart`, `SlotKind.picture` in `ui/feed_mix.dart`. On samples of the user's PDFs
+  the cutter gave 300 of 348 figures, 164 of 225 tables and 36 of 124 code examples; the rest are left out. EPUBs give
+  figures only.
+- 2026-12-29: **Build 9 on the phone.** With a slide course the feed looked the same as before; with another book the
+  pictures came. Likely reason: slides carry no "Figure 1-2" captions, and captions are all the app looks for (that PDF
+  is only on the phone, so its pages have not been seen). Open: (1) for a book of slides, use the slide itself as the
+  picture, once a page of it has been looked at; (2) the Library should say how many pictures a book has, so "none" doesn't
+  look like a broken update.
 
 ## Decisions made while building
 
