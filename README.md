@@ -30,7 +30,7 @@ service you pick, with your own key or plan.
 ## Download
 
 **[Download IntBook 1.0.0 for Android](https://github.com/mohamed-ibrahim47/intbook/releases/download/v1.0.0/intbook-1.0.0.apk)**
-(56 MB, a 64-bit phone with Android 7.0 or newer) · [Release notes](https://github.com/mohamed-ibrahim47/intbook/releases/tag/v1.0.0)
+(57 MB, a 64-bit phone with Android 7.0 or newer) · [Release notes](https://github.com/mohamed-ibrahim47/intbook/releases/tag/v1.0.0)
 
 1. Open the link on your phone and download the APK.
 2. Open it, and allow installing from your browser or file manager when Android asks.

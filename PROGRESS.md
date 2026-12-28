@@ -191,7 +191,10 @@
   look like a broken update.
 - 2026-12-29: **Build 10** = build 9 plus one fix from a security review: a book's id in an imported library became part of
   an image's file name unchecked (`library_archive.dart` now refuses such ids, `book_figures.dart` cleans the name).
-  Waiting for the user's quick check; then it replaces build 7 on the public `v1.0.0` release.
+  The user checked it on the phone.
+- 2026-12-29: **Build 10 is public** (`v1.0.0` replaced in place, built from 815d9e9; notes updated) and the home page shows
+  the pictures (`gh-pages` 17b8496, 738 tests, 57 MB). Its two new screenshots use a made-up book, "Streaming Notes (demo)",
+  because they show quotes. The privacy page still says "build 7"; what it says still holds, since pictures send nothing.
 
 ## Decisions made while building
 
