@@ -114,6 +114,8 @@ _Decoded _decode(List<int> bytes) {
   return (error: null, data: data, files: files);
 }
 
+final _bookId = RegExp(r'^[A-Za-z0-9_-]+$');
+
 /// Replaces this library with the archive's. Everything is checked before anything changes; on any
 /// problem an [ArchiveError] is thrown and the current library stays as it was.
 Future<void> importArchive(Repository repo, Directory booksDir, List<int> bytes) async {
@@ -133,6 +135,11 @@ Future<void> importArchive(Repository repo, Directory booksDir, List<int> bytes)
     for (final r in e.value as List) {
       if (r is! Map || r.keys.any((k) => !cols.contains(k))) throw ArchiveError(_notALibrary);
     }
+  }
+  // The app's own ids are hex digits, and they become part of file names.
+  for (final b in data['books'] as List) {
+    final id = (b as Map)['id'];
+    if (id is! String || !_bookId.hasMatch(id)) throw ArchiveError(_notALibrary);
   }
 
   // 2. Replace. Book files first (new names only touched), then the rows in one transaction.

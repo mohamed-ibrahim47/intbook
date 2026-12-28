@@ -107,6 +107,27 @@ void main() {
       }
       await expectRejected(ZipEncoder().encodeBytes(evil), 'This file is not an IntBook library.');
     });
+    test('a book id that climbs out of a folder: ids end up in the names of image files', () async {
+      final a = ZipDecoder().decodeBytes(await export());
+      for (final id in ['../../evil', r'..\evil', '/evil', '']) {
+        final evil = Archive();
+        for (final f in a.files) {
+          if (f.name != 'data.json') {
+            evil.addFile(f);
+            continue;
+          }
+          final data = jsonDecode(utf8.decode(f.content as List<int>)) as Map;
+          ((data['books'] as List).single as Map)['id'] = id;
+          for (final rows in data.values) {
+            for (final r in rows as List) {
+              if ((r as Map).containsKey('book_id')) r['book_id'] = id; // everywhere, so only the id itself is wrong
+            }
+          }
+          evil.addFile(ArchiveFile.bytes('data.json', utf8.encode(jsonEncode(data))));
+        }
+        await expectRejected(ZipEncoder().encodeBytes(evil), 'This file is not an IntBook library.');
+      }
+    });
   });
 
   test('an old book file that cannot be deleted does not fail an import that already happened (M8 review I-2)', () async {

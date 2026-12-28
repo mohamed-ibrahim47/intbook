@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intbook/app/app_state.dart';
+import 'package:intbook/app/book_figures.dart';
 import 'package:intbook/app/key_store.dart';
 import 'package:intbook/app/services.dart';
 import 'package:intbook/core/book_pictures.dart';
@@ -89,6 +90,15 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }
+
+  test('an image never lands outside its folder, whatever the book is called', () {
+    final figures = BookFigures(repo: repo, dir: Directory(p.join('x', 'figures')), cutter: _Cutter());
+    const picture = BookPicture(unit: 4, type: PictureType.figure, number: '../5-3');
+    for (final id in ['../../evil', r'..\evil', '/evil']) {
+      expect(p.dirname(figures.pathOf(id, picture)), p.join('x', 'figures'));
+    }
+    expect(p.basename(figures.pathOf('3fa9c0d1e2b4a596', const BookPicture(unit: 4, type: PictureType.figure, number: '5-3'))), '3fa9c0d1e2b4a596-4-5_3.png');
+  });
 
   test('a post gets the figure of its page, found once and kept', () async {
     await repo.savePosts([_post('a')]);

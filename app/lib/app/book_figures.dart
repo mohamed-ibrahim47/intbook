@@ -83,8 +83,10 @@ class BookFigures {
     return keep(post.id, post.bookId, picture, bookPath);
   }
 
+  /// Ids and numbers come from files (an imported library, a book), so only letters and digits get into the name.
   String _name(String bookId, BookPicture p) =>
-      '$bookId-${p.unit}-${p.type == PictureType.figure ? '' : '${p.type.name}-'}${p.number.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}.png';
+      '${_plain(bookId)}-${p.unit}-${p.type == PictureType.figure ? '' : '${p.type.name}-'}${_plain(p.number)}.png';
+  static String _plain(String s) => s.replaceAll(RegExp('[^A-Za-z0-9]'), '_');
 
   /// Where the image of [picture] is, or would be.
   String pathOf(String bookId, BookPicture picture) => p.join(dir.path, _name(bookId, picture));
